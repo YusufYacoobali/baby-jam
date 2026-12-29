@@ -3,10 +3,11 @@ import {
   cancelAnimation, Easing, useDerivedValue, useReducedMotion, useSharedValue,
   withRepeat, withTiming,
 } from 'react-native-reanimated';
+import { invitation } from './stage';
 
 export type ToastMotion = ReturnType<typeof useToastMotion>;
 
-export function useToastMotion(chunky = true, watchBowl = false) {
+export function useToastMotion(chunky = true, watchBowl = false, traits: readonly number[] = []) {
   const still = useReducedMotion();
   const clock = useSharedValue(0);
   const look = useSharedValue({ x: 0, y: 0 });
@@ -23,6 +24,8 @@ export function useToastMotion(chunky = true, watchBowl = false) {
   const ear = useSharedValue(0);
   const wobble = useSharedValue(0);
   const side = useSharedValue(1);
+  const quiet = useSharedValue(-1);
+  const hint = useDerivedValue(() => invitation(traits, quiet.value));
 
   useEffect(() => {
     if (still) return;
@@ -62,6 +65,6 @@ export function useToastMotion(chunky = true, watchBowl = false) {
   });
   return {
     still, chunky, clock, look, gaze, lick, reach, bite, bloom, heart, twirl,
-    moustache, curl, pull, pucker, ear, wobble, side, pose,
+    moustache, curl, pull, pucker, ear, wobble, side, pose, quiet, hint,
   };
 }

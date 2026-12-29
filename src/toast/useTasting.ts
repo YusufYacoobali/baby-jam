@@ -8,7 +8,7 @@ import { scheduleOnRN, scheduleOnUI } from 'react-native-worklets';
 import { recipes, type Recipe, type Texture } from '../game/game';
 import { useToastMotion } from './motion';
 import {
-  bodyPoint, bubblePoint, curlAt, fitStage, mouth, overToast, shuffleIndex, stage, targetAt, type Point, type Target,
+  bodyPoint, bubblePoint, curlAt, fitStage, mouth, overToast, shuffleIndex, spoonStart, stage, targetAt, type Point, type Target,
 } from './stage';
 
 export type ToastEffect = 'crunch' | 'slurp' | 'boing' | 'heartbeat' | 'bubble' | 'pop' | 'shuffle';
@@ -18,6 +18,7 @@ export type TastingProps = {
   recipe: Recipe;
   texture: Texture;
   crowned: boolean;
+  newCrown?: boolean;
   /** Position of the just-sealed glass, in local stage points. */
   jarStart?: Point & { size: number };
   initialFace?: Recipe;
@@ -40,15 +41,15 @@ function invite(hint: SharedValue<number>, still: boolean) {
   ), -1));
 }
 
-export function useTasting({ width, height, recipe, texture, crowned, jarStart, initialFace, onEffect, onBite, onShuffle }: TastingProps) {
+export function useTasting({ width, height, recipe, texture, crowned, newCrown, jarStart, initialFace, onEffect, onBite, onShuffle }: TastingProps) {
   const [face, setFace] = useState<Recipe>();
   const ids = face?.ids ?? [];
   const lemon = recipe.ids.includes(4);
   const { scale, x: left, y: top } = fitStage(width, height);
-  const motion = useToastMotion(texture === 'chunky');
+  const motion = useToastMotion(texture === 'chunky', false, ids);
   const { still, look, reach, bite, bloom, heart, twirl, moustache, curl, pull, pucker, ear, wobble,
-    side, lick, pose, gaze } = motion;
-  const position = useSharedValue<Point>({ x: stage.spoon.x, y: stage.spoon.y + (still ? 0 : 50) });
+    side, lick, pose, gaze, quiet } = motion;
+  const position = useSharedValue<Point>(still ? stage.spoon : spoonStart);
   const lift = useSharedValue(0);
   const loaded = useSharedValue(1);
   const hint = useSharedValue(0);
@@ -70,6 +71,24 @@ export function useTasting({ width, height, recipe, texture, crowned, jarStart, 
     return () => { mounted.current = false; };
   }, [position, look, hint, still, fresh]);
 
+  useLayoutEffect(() => {
+    if (!newCrown || still) return;
+    wobble.value = withDelay(440, withSequence(
+      withTiming(-0.92, { duration: 160 }), withSpring(0, elastic),
+    ));
+  }, [newCrown, still, wobble]);
+
+  // After a bite, show each new toy once. Any touch cancels the invitation.
+  // Keeping this on the animation clock avoids timers surviving a new batch.
+  function inviteTraits(count: number) {
+    'worklet';
+    if (still || !count) return;
+    quiet.value = -1;
+    quiet.value = withDelay(3000, withSequence(
+      withTiming(0, { duration: 1 }), withTiming(count, { duration: count * 2900, easing: Easing.linear }),
+    ));
+  }
+
   // A new batch can start while a callback from the previous bite is in flight.
   function sound(kind: ToastEffect, fruit?: number) {
     if (mounted.current) onEffect?.(kind, fruit);
@@ -86,6 +105,7 @@ export function useTasting({ width, height, recipe, texture, crowned, jarStart, 
     setFace(next);
     onShuffle?.(next);
     onEffect?.('shuffle');
+    inviteTraits(next.ids.length);
   }
 
   function popBubble() {
@@ -143,6 +163,7 @@ export function useTasting({ width, height, recipe, texture, crowned, jarStart, 
         return;
       }
       scheduleOnRN(consume);
+      inviteTraits(recipe.ids.length);
       reach.value = withTiming(0, { duration: 70 });
       loaded.value = withSequence(
         withTiming(0, { duration: 75 }), withDelay(420, withSpring(1, spring)),
@@ -166,6 +187,7 @@ export function useTasting({ width, height, recipe, texture, crowned, jarStart, 
 
   function begin(hit: Target, p: Point, local: Point = p) {
     'worklet';
+    quiet.value = -1;
     // The new traits are already visible during the hop. Let the player
     // touch them immediately, while the spoon is still returning.
     if (busy.value && !(typeof hit === 'number' && bite.value > 0.42 && bite.value < 1)) return;

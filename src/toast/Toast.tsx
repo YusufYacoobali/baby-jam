@@ -4,7 +4,7 @@ import { Pressable, View } from 'react-native';
 import { Easing, useDerivedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { recipes, type Recipe } from '../game/game';
 import { GameCanvas } from '../ui/GameCanvas';
-import { Cheek, Crown, Eye, Hair, Leaf, Mouth, Whisker } from './Traits';
+import { Cheek, Crown, Eye, Hair, Leaf, Mouth, TraitHint, Whisker } from './Traits';
 import { Shape, Stroke } from './ink';
 import { useToastMotion, type ToastMotion } from './motion';
 import { shuffleIndex, stage, type Side } from './stage';
@@ -95,6 +95,7 @@ export function Character({ recipe, crowned, motion }: ToonProps & { motion: Toa
           {ids.includes(2) && sides.map(side => (
             <Whisker key={side} side={side} motion={motion} berry={ids.includes(0)} />
           ))}
+          {!!recipe && <TraitHint motion={motion} />}
         </Group>
       </Group>
     </>

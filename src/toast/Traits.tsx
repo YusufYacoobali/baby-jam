@@ -2,16 +2,35 @@ import { Circle, Group, Line, Oval, RoundedRect } from '@shopify/react-native-sk
 import { useDerivedValue } from 'react-native-reanimated';
 import { cream, Heart, ink, Shape, Spark, Stroke } from './ink';
 import type { ToastMotion } from './motion';
-import { curls, type Side } from './stage';
+import { accents, curls, type Side } from './stage';
 
 type PartProps = { motion: ToastMotion; side: Side };
 
-export function Leaf({ motion: { bloom, pose, ear, pull, moustache, side: active }, side }: PartProps) {
+export function TraitHint({ motion: { hint } }: { motion: ToastMotion }) {
+  const focus = useDerivedValue(() => {
+    const { id, amount } = hint.value;
+    const { x, y } = accents[id] ?? accents[0];
+    return [
+      { translateX: x }, { translateY: y - 5 * amount },
+      { scale: amount * 0.76 }, { rotate: amount * 0.28 - 0.2 },
+    ];
+  });
+  return (
+    <Group transform={focus}>
+      <Spark />
+      <Group transform={[{ translateX: 15 }, { translateY: 13 }, { scale: 0.55 }]}>
+        <Spark color={cream} />
+      </Group>
+    </Group>
+  );
+}
+
+export function Leaf({ motion: { bloom, pose, ear, pull, moustache, side: active, hint }, side }: PartProps) {
   const transform = useDerivedValue(() => [
     { translateX: 90 * side }, { translateY: -15 },
     { scaleX: side * bloom.value }, { scaleY: bloom.value },
     // A tug on an adjacent curl or whisker pulls this ear along too.
-    { rotate: pose.value.breathe * 0.062 + (active.value === side
+    { rotate: pose.value.breathe * 0.062 + (hint.value.id === 5 ? 0.25 * hint.value.amount : 0) + (active.value === side
       ? ear.value + pull.value.y / 76 - moustache.value * 0.28 : 0) },
   ]);
   return (
@@ -24,9 +43,9 @@ export function Leaf({ motion: { bloom, pose, ear, pull, moustache, side: active
   );
 }
 
-export function Hair({ motion: { bloom, pull, pose, curl } }: { motion: ToastMotion }) {
+export function Hair({ motion: { bloom, pull, pose, curl, hint } }: { motion: ToastMotion }) {
   const transform = useDerivedValue(() => [
-    { translateX: -24 }, { translateY: -90 }, { scale: bloom.value },
+    { translateX: -24 }, { translateY: -90 }, { scale: bloom.value * (hint.value.id === 3 ? 1 + hint.value.amount * 0.13 : 1) },
     { rotate: 0.045 * pose.value.sway - 0.21 * pose.value.jump },
     { translateX: 24 }, { translateY: 90 },
   ]);
@@ -91,10 +110,10 @@ export function Crown({ motion: { pose, wobble } }: { motion: ToastMotion }) {
   );
 }
 
-export function Cheek({ motion: { bloom, heart, pose }, side, berry }: PartProps & { berry: boolean }) {
+export function Cheek({ motion: { bloom, heart, pose, hint }, side, berry }: PartProps & { berry: boolean }) {
   const transform = useDerivedValue(() => [
     { translateX: side * 56 }, { translateY: 14 }, { rotate: -side * 0.18 },
-    { scale: berry ? bloom.value * (1 + heart.value * 0.45) : 1 + pose.value.chew * 0.27 },
+    { scale: berry ? bloom.value * (1 + heart.value * 0.45 + (hint.value.id === 0 ? hint.value.amount * 0.24 : 0)) : 1 + pose.value.chew * 0.27 },
   ]);
   return (
     <Group transform={transform}>
@@ -103,10 +122,10 @@ export function Cheek({ motion: { bloom, heart, pose }, side, berry }: PartProps
   );
 }
 
-export function Eye({ motion: { bloom, bite, gaze, pose, twirl, reach }, side, blue }: PartProps & { blue: boolean }) {
+export function Eye({ motion: { bloom, bite, gaze, pose, twirl, reach, hint }, side, blue }: PartProps & { blue: boolean }) {
   const transform = useDerivedValue(() => [
     { translateX: side * 41 }, { translateY: -19 - (blue ? 4 : 0) },
-    { scale: blue ? bloom.value : 1 + reach.value * 0.13 },
+    { scale: blue ? bloom.value * (hint.value.id === 1 ? 1 + 0.14 * hint.value.amount : 1) : 1 + reach.value * 0.13 },
     { scaleY: blue ? 0.36 + 0.64 * pose.value.blink : pose.value.blink },
   ]);
   const pupil = useDerivedValue(() => {
@@ -149,8 +168,9 @@ export function Eye({ motion: { bloom, bite, gaze, pose, twirl, reach }, side, b
   );
 }
 
-export function Whisker({ motion: { bloom, moustache, side: active, pose }, side, berry }: PartProps & { berry: boolean }) {
-  const turn = useDerivedValue(() => moustache.value * (side === active.value ? 1 : 0.18));
+export function Whisker({ motion: { bloom, moustache, side: active, pose, hint }, side, berry }: PartProps & { berry: boolean }) {
+  const turn = useDerivedValue(() => moustache.value * (side === active.value ? 1 : 0.18) +
+    (hint.value.id === 2 && side === 1 ? 0.63 * hint.value.amount : 0));
   const transform = useDerivedValue(() => [
     { translateY: 10 }, { scaleX: side * bloom.value * (berry ? 0.8 : 1) }, { scaleY: bloom.value },
     { rotate: -0.04 * pose.value.breathe - 0.08 * turn.value }, { scaleX: 1 + 0.06 * turn.value },
@@ -173,7 +193,7 @@ export function Whisker({ motion: { bloom, moustache, side: active, pose }, side
   );
 }
 
-export function Mouth({ motion: { bite, bloom, pucker, reach, pose, chunky }, lemon, peach, jam = '#fa4867' }: {
+export function Mouth({ motion: { bite, bloom, pucker, reach, pose, chunky, hint }, lemon, peach, jam = '#fa4867' }: {
   motion: ToastMotion; lemon: boolean; peach: boolean; jam?: string;
 }) {
   const closed = useDerivedValue(() => bite.value < 0.50 ? 1 : 0);
@@ -184,7 +204,8 @@ export function Mouth({ motion: { bite, bloom, pucker, reach, pose, chunky }, le
     { scaleX: 1 + reach.value * 0.18 }, { scaleY: 1 + reach.value * 0.82 },
   ]);
   const kiss = useDerivedValue(() => [
-    { translateY: 26 + (peach ? 7 : 0) }, { scale: bloom.value * (1 + pucker.value * 0.39) },
+    { translateY: 26 + (peach ? 7 : 0) },
+    { scale: bloom.value * (1 + pucker.value * 0.39 + (hint.value.id === 4 ? hint.value.amount * 0.22 : 0)) },
   ]);
   const munch = useDerivedValue(() => [
     { translateY: 25 + (peach ? 4 : 0) }, { scaleX: 0.65 + pose.value.chew * 0.52 },

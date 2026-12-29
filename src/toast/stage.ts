@@ -7,6 +7,26 @@ export const stage = {
 };
 export const mouth = { x: stage.toast.x, y: stage.toast.y + 27 };
 
+// The tip of the tilted handle extends 61 points below the scoop. Keep
+// the entire illustration onscreen as it springs out of the new jar.
+export const spoonStart = { x: stage.spoon.x, y: stage.spoon.y + 22 };
+
+// Position a tiny flash just beyond the feature it invites the player to try.
+// These are puppet-local coordinates, so a hint follows the breathing face.
+export const accents = [
+  { x: 80, y: 1 }, { x: 62, y: -51 }, { x: 48, y: -4 },
+  { x: -78, y: -119 }, { x: -25, y: 48 }, { x: 126, y: -76 },
+];
+
+export function invitation(ids: readonly number[], time: number) {
+  'worklet';
+  const part = Math.floor(time);
+  if (part < 0 || part >= ids.length) return { id: -1, amount: 0 };
+  const t = Math.min(1, (time - part) * 3.75);
+  const amount = t > 0 && t < 1 ? Math.sin(t * Math.PI) : 0;
+  return { id: ids[part], amount };
+}
+
 export type Point = { x: number; y: number };
 export type Target = 'outside' | 'spoon' | 'toast' | 'crown' | 'bubble' | number;
 export type Side = -1 | 1;

@@ -1,7 +1,27 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { recipes } from '../prototype/recipes.js';
-import { bodyPoint, bubblePoint, curlAt, curls, fitStage, mouth, overToast, shuffleIndex, stage, targetAt } from '../src/toast/stage.ts';
+import { accents, bodyPoint, bubblePoint, curlAt, curls, fitStage, invitation, mouth, overToast, shuffleIndex, spoonStart, stage, targetAt } from '../src/toast/stage.ts';
+
+test('each tasting hint appears once, follows its recipe and clears on contact', () => {
+  for (const { ids } of recipes) {
+    assert.deepEqual(invitation(ids, -1), { id: -1, amount: 0 });
+    ids.forEach((id, i) => {
+      const moment = invitation(ids, i + 0.13);
+      assert.equal(moment.id, id);
+      assert.ok(moment.amount > 0.99);
+      assert.equal(invitation(ids, i + 0.28).amount, 0);
+      assert.ok(Math.abs(accents[id].x) + 28 < stage.width / 2);
+      assert.ok(stage.toast.y + accents[id].y > 28);
+    });
+    assert.deepEqual(invitation(ids, ids.length), { id: -1, amount: 0 });
+  }
+});
+
+test('the spoon handle clears the lower edge on its first frame', () => {
+  assert.ok(spoonStart.y > stage.spoon.y);
+  assert.ok(spoonStart.y + 61 <= stage.height);
+});
 
 const hit = (x, y, ids = [], crown = false, bubble = 0) =>
   targetAt({ x, y }, ids, crown, bubble, stage.spoon);

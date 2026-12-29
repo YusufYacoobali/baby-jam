@@ -65,6 +65,7 @@ export function Taste({ game, layout, feedback, dispatch, height }: Omit<ScreenP
   const { top, stage, name, rack } = tastingLayout(w, height);
   const { jar, jarTop } = mashLayout(w, height);
   const { recipe, save, fresh, face } = game;
+  const crowned = save.recent.length === recipes.length;
   const reduced = useReducedMotion();
   const plank = w * 0.98;
   const size = Math.min(w * 0.157, rack - plank * 0.1);
@@ -79,7 +80,7 @@ export function Taste({ game, layout, feedback, dispatch, height }: Omit<ScreenP
       <View style={{ position: 'absolute', top }}>
         <Tasting width={w} height={stage} recipe={recipe} texture={save.textures[recipe.key]}
           jarStart={fresh ? { x: w / 2, y: jarTop + jar / 2 - top, size: jar } : undefined}
-          initialFace={face} crowned={save.recent.length === recipes.length} onEffect={feedback}
+          initialFace={face} crowned={crowned} newCrown={crowned && fresh && save.jars[recipe.key] === 1} onEffect={feedback}
           onShuffle={next => dispatch({ type: 'shuffle', key: next.key })}
           onBite={() => dispatch({ type: 'bite' })} />
       </View>
