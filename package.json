@@ -17,7 +17,9 @@
     "web": "expo start --web",
     "prebundle": "setup-skia-web public",
     "prebundle:web": "setup-skia-web public",
-    "bundle:web": "expo export --platform web --output-dir web-build"
+    "bundle:web": "expo export --platform web --output-dir web-build",
+    "prebundle:portable": "setup-skia-web public",
+    "bundle:portable": "node scripts/portable.mjs"
   },
   "dependencies": {
     "@expo/metro-runtime": "~58.0.19",
