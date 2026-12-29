@@ -1,8 +1,8 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { GestureDetector, PointerType, usePanGesture } from 'react-native-gesture-handler';
 import Animated, {
-  cancelAnimation, Easing, ReduceMotion, useAnimatedStyle, useReducedMotion,
+  cancelAnimation, Easing, ReduceMotion, useAnimatedReaction, useAnimatedStyle, useReducedMotion,
   useSharedValue, withDelay, withRepeat, withSequence, withSpring, withTiming, type SharedValue,
 } from 'react-native-reanimated';
 import { scheduleOnRN, scheduleOnUI } from 'react-native-worklets';
@@ -15,8 +15,9 @@ import { Toast } from '../toast/Toast';
 import { ink, Sprite } from './Art';
 import { gleam, jamArt, labelArt, lidArt, openGlass } from './jarArt';
 import { MashBowl } from './MashBowl';
-import { Arrival, Glint, Shadow } from './Motion';
+import { Glint, Shadow } from './Motion';
 import type { ScreenProps } from './Rack';
+import { standLayout } from './Stand';
 import { mashLayout } from './layout';
 
 type MashGame = Extract<Game, { screen: 'mash' }>;
@@ -26,6 +27,7 @@ function usePour(ready: boolean, feedback: Feedback, onSave: () => void) {
   const reduced = useReducedMotion();
   const progress = useSharedValue(0);
   const stream = useSharedValue(0);
+  const drip = useSharedValue(1);
   const lid = useSharedValue(0);
   const wiggle = useSharedValue(0);
   const sealed = useSharedValue(false);
@@ -33,8 +35,10 @@ function usePour(ready: boolean, feedback: Feedback, onSave: () => void) {
   const auto = useSharedValue(false);
   const started = useSharedValue(0);
   const callbacks = useRef({ onSave, feedback });
-  callbacks.current = { onSave, feedback };
   const mounted = useRef(true);
+  useLayoutEffect(() => {
+    callbacks.current = { onSave, feedback };
+  }, [onSave, feedback]);
   useEffect(() => {
     mounted.current = true;
     return () => {
@@ -54,11 +58,20 @@ function usePour(ready: boolean, feedback: Feedback, onSave: () => void) {
     }
   }, [ready, wiggle, lid, reduced]);
 
-  function cue(kind: 'pour' | 'snap') {
+  function cue(kind: 'pour' | 'snap' | 'pop') {
     if (mounted.current) callbacks.current.feedback(kind);
   }
   function collect() {
     if (mounted.current) callbacks.current.onSave();
+  }
+
+  function snap() {
+    'worklet';
+    stream.value = withTiming(0, { duration: 164, easing: Easing.in(Easing.quad) });
+    if (!reduced) {
+      drip.value = 0;
+      drip.value = withTiming(1, { duration: 275, easing: Easing.linear });
+    }
   }
 
   function finish(success?: boolean) {
@@ -66,7 +79,7 @@ function usePour(ready: boolean, feedback: Feedback, onSave: () => void) {
     if (!success || sealed.value) return;
     sealed.value = true;
     holding.value = false;
-    stream.value = withTiming(0, { duration: 140 });
+    snap();
     cancelAnimation(wiggle);
     wiggle.value = withTiming(0, { duration: 100 });
     lid.value = withDelay(70, withTiming(0, { duration: 340, easing: Easing.in(Easing.quad) }, closed => {
@@ -90,6 +103,7 @@ function usePour(ready: boolean, feedback: Feedback, onSave: () => void) {
     holding.value = !instant;
     auto.value = instant;
     started.value = Date.now();
+    drip.value = 1;
     stream.value = withTiming(1, { duration: 130 });
     scheduleOnRN(cue, 'pour');
     pour(instant);
@@ -105,7 +119,7 @@ function usePour(ready: boolean, feedback: Feedback, onSave: () => void) {
       pour(true);
     } else {
       cancelAnimation(progress);
-      stream.value = withTiming(0, { duration: 160, easing: Easing.in(Easing.quad) });
+      snap();
       scheduleOnRN(cue, 'snap');
     }
   }
@@ -134,7 +148,7 @@ function usePour(ready: boolean, feedback: Feedback, onSave: () => void) {
     },
   });
   const activate = () => scheduleOnUI(begin, true);
-  return { progress, stream, lid, wiggle, sealed, activate, gesture, reduced };
+  return { progress, stream, drip, lid, wiggle, sealed, activate, gesture, reduced, cue };
 }
 type PourMotion = ReturnType<typeof usePour>;
 
@@ -144,31 +158,70 @@ function Chunk({ motion, length, width, i, recipe, texture }: {
   const { progress, stream, reduced } = motion;
   const chunky = texture === 'chunky';
   const art = useAnimatedStyle(() => {
-    const t = (progress.value * (chunky ? 3.4 : 2.5) + i / 3) % 1;
+    const t = (progress.value * (chunky ? 2.45 : 2.1) + i / 3) % 1;
     const easing = t * t;
     return {
       opacity: reduced ? 0 : Math.min(stream.value, t * 6, (1 - t) * 6),
       transform: [
-        { translateX: (i % 2 ? 0.15 : -0.15) * width },
-        { translateY: length * easing },
+        { translateX: (i % 2 ? 0.15 : -0.15) * width * stream.value },
+        { translateY: length * easing * stream.value },
         { rotate: (chunky ? t * 220 : 0) + 'deg' },
         { scale: stream.value * (0.72 + t * 0.27) },
       ],
     };
   });
-  const drop = chunky ? {
-    width: width * 0.79, height: width * 0.73, borderRadius: width * 0.29,
-    backgroundColor: skin[recipe.ids[i % recipe.ids.length]], borderWidth: 2, borderColor: ink,
-  } : {
-    width: width * 0.19, height: width * 0.9, borderRadius: 15, backgroundColor: '#fffadbce',
-  };
-  return <Animated.View style={[s.layer, drop, art]} />;
+  if (!chunky) {
+    return <Animated.View style={[s.layer, {
+      width: width * 0.145, height: width * 0.79, borderRadius: 15, backgroundColor: '#fffadbce',
+    }, art]} />;
+  }
+  const color = skin[recipe.ids[i % recipe.ids.length]];
+  const chunk = wrap(`
+    <path d="M11 48Q18 14 56 11C90 7 97 53 80 74Q58 98 25 83Q4 73 11 48Z" fill="${color}" stroke="${ink}" stroke-width="7"/>
+    <path d="M20 66Q57 80 83 43Q84 82 50 83Q32 84 20 66Z" fill="#631537" opacity=".24"/>
+    <path d="M24 47Q27 32 43 28M55 26L56 26" stroke="#fff5bf" stroke-width="9" fill="none"/>
+  `, '0 0 100 100');
+  return <Animated.View style={[s.layer, art]}><Sprite width={width * 0.83} xml={chunk} /></Animated.View>;
+}
+
+function Drop({ motion, length, width, i, color }: {
+  motion: PourMotion; length: number; width: number; i: number; color: string;
+}) {
+  const { progress, stream, drip } = motion;
+  const tail = i === 0;
+  const size = width * (tail ? 0.64 : i === 1 ? 0.42 : 0.35);
+  const fling = useAnimatedStyle(() => {
+    const t = tail ? drip.value : (progress.value * 3 + i * 0.29) % 1;
+    const side = i % 2 ? -1 : 1;
+    const lift = Math.sin(Math.PI * t);
+    return {
+      opacity: Math.min(1, lift * 4) * (tail ? Math.max(0, Math.min(1, (t - 0.31) * 7)) : stream.value ** 3),
+      transform: [
+        { translateX: tail ? 0 : side * (0.18 + t * 1.12) * width },
+        { translateY: tail ? length * (0.24 + 0.68 * t * t) : length - width * (0.72 + lift * (0.88 + i * 0.19)) },
+        { rotate: (tail ? 0 : side * (-23 + t * 110)) + 'deg' },
+        { scaleY: tail ? 1.06 + lift * 0.63 : 1 },
+      ],
+    };
+  });
+  const drop = wrap(`
+    <path d="M50 7C65 23 84 50 84 66A34 29 0 1 1 16 66C16 46 35 23 50 7Z" fill="${color}" stroke="${ink}" stroke-width="9"/>
+    <path d="M33 61Q35 50 44 42" fill="none" stroke="#fffada" stroke-width="11"/>
+  `, '0 0 100 100');
+  return <Animated.View style={[s.layer, fling]}><Sprite width={size} xml={drop} /></Animated.View>;
 }
 
 function Stream({ motion, length, width, recipe, texture }: {
   motion: PourMotion; length: number; width: number; recipe: Recipe; texture: Texture;
 }) {
-  const { progress, stream, reduced } = motion;
+  const { progress, stream, reduced, cue } = motion;
+  const chunky = texture === 'chunky';
+  useAnimatedReaction(
+    () => Math.floor(progress.value * 3.35),
+    (next, last) => {
+      if (last !== null && next > last && chunky) scheduleOnRN(cue, 'pop');
+    },
+  );
   const flow = useAnimatedStyle(() => {
     const t = stream.value;
     const swell = reduced ? 0 : Math.sin(progress.value * 46);
@@ -176,7 +229,7 @@ function Stream({ motion, length, width, recipe, texture }: {
       opacity: Math.min(1, t * 3),
       transform: [
         { translateY: (t - 1) * length / 2 },
-        { scaleY: t }, { scaleX: 0.5 + t * 0.51 + swell * 0.09 },
+        { scaleY: t }, { scaleX: 0.24 + t * 0.77 + swell * 0.09 },
         { rotate: (swell * 1.15) + 'deg' },
       ],
     };
@@ -193,6 +246,9 @@ function Stream({ motion, length, width, recipe, texture }: {
       </Animated.View>
       {[0, 1, 2].map(i => (
         <Chunk key={i} i={i} width={width} length={length * 0.9} recipe={recipe} texture={texture} motion={motion} />
+      ))}
+      {!reduced && [0, 1, 2].map(i => (
+        <Drop key={i} i={i} width={width} length={length} color={recipe.color} motion={motion} />
       ))}
     </View>
   );
@@ -228,6 +284,9 @@ function Glass({ size, recipe, texture, motion, ready }: {
     ],
     opacity: Math.min(1, progress.value * 8),
   }));
+  const glints = useAnimatedStyle(() => ({
+    opacity: Math.max(0, 1 - stream.value * 3 - progress.value * 0.92),
+  }));
   const label = useAnimatedStyle(() => ({
     transform: [{ scaleX: Math.min(1, progress.value * 7) }],
     opacity: Math.min(1, progress.value * 8),
@@ -236,7 +295,8 @@ function Glass({ size, recipe, texture, motion, ready }: {
     <GestureDetector gesture={gesture} touchAction="none" userSelect="none">
       <View style={{ width: size, height: size }} accessible accessibilityRole="button"
         accessibilityLabel={ready ? 'Pour jam' : 'Empty jar'}
-        accessibilityState={{ disabled: !ready }} accessibilityHint="Tap for a full jar or hold and lift to pause"
+        accessibilityState={{ disabled: !ready }} aria-disabled={!ready}
+        accessibilityHint="Tap for a full jar or hold and lift to pause"
         focusable={ready} onAccessibilityTap={activate}
         accessibilityActions={[{ name: 'activate' }]} onAccessibilityAction={activate}>
         <Shadow width={size * 0.94} />
@@ -251,13 +311,13 @@ function Glass({ size, recipe, texture, motion, ready }: {
           <Animated.View style={[s.layer, label]}>
             <Sprite xml={labelArt(recipe)} width={size} />
           </Animated.View>
-          <Animated.View style={[s.layer, lidPose]}>
-            <Sprite xml={lidArt(ready ? recipe.color : '#ecb889')} width={size} />
-          </Animated.View>
-          {ready && <>
+          {ready && <Animated.View style={[StyleSheet.absoluteFill, glints]}>
             <Glint size={size * 0.2} style={{ top: size * 0.19, left: -size * 0.11 }} />
             <Glint size={size * 0.14} delay={440} style={{ top: size * 0.09, right: -size * 0.01 }} />
-          </>}
+          </Animated.View>}
+        </Animated.View>
+        <Animated.View pointerEvents="none" style={[s.layer, lidPose]}>
+          <Sprite xml={lidArt(ready ? recipe.color : '#ecb889')} width={size} />
         </Animated.View>
       </View>
     </GestureDetector>
@@ -276,6 +336,22 @@ export function MashStation({ game, layout, height, dispatch, feedback, entry }:
     dispatch({ type: 'collect' });
   });
   const { progress, stream } = pour;
+  // Match the location and foreshortening of the side-view bowl on the first
+  // frame. The bowl remains opaque as the player looks down into it.
+  const { bowl } = standLayout(w, layout.stand);
+  const fromY = bowl.rimY - top - size * 0.5;
+  const fromScale = bowl.width / size;
+  const zoom = useSharedValue(pour.reduced ? 1 : 0);
+  useEffect(() => {
+    zoom.value = withSpring(1, { mass: 0.77, stiffness: 225, damping: 19 });
+  }, [zoom]);
+  const camera = useAnimatedStyle(() => ({
+    transform: [
+      { translateY: fromY * (1 - zoom.value) },
+      { scaleX: fromScale + (1 - fromScale) * zoom.value },
+      { scaleY: fromScale * 0.48 + (1 - fromScale * 0.48) * zoom.value },
+    ],
+  }));
   const squeeze = useAnimatedStyle(() => ({
     transform: [
       { translateY: size * (0.025 * stream.value + 0.018 * progress.value) },
@@ -285,13 +361,13 @@ export function MashStation({ game, layout, height, dispatch, feedback, entry }:
   const width = size * 0.105;
   return (
     <View style={{ width: w, height, alignItems: 'center' }}>
-      <Arrival from={height * 0.36} scale={0.59} style={{ position: 'absolute', top }}>
+      <Animated.View style={[s.layer, { top }, camera]}>
         <Animated.View style={squeeze}>
           <MashBowl size={size} recipe={recipe} initialId={initialId} entry={entry} order={game.selected} pourProgress={progress}
             onFeedback={feedback} onBurst={id => dispatch({ type: 'burst', id })}
             onSilky={() => dispatch({ type: 'silky' })} />
         </Animated.View>
-      </Arrival>
+      </Animated.View>
       <View style={{ position: 'absolute', top: jarTop, right: -jar * 0.04 }}>
         <Toast watchBowl size={Math.min(w * 0.318, jar)} recipe={game.face}
           crowned={game.save.recent.length === recipes.length} onPress={() => feedback('boing', 0)}

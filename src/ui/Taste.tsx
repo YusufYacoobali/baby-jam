@@ -9,6 +9,7 @@ import { Tasting } from '../toast/Tasting';
 import { Fruit, ink, Plank, Sprite } from './Art';
 import { Arrival, Glint, Toy } from './Motion';
 import type { ScreenProps } from './Rack';
+import { mashLayout } from './layout';
 import { repeatArt } from './props';
 
 export function tastingLayout(width: number, height: number) {
@@ -31,8 +32,8 @@ function Confetti({ i, time, w }: { i: number; time: SharedValue<number>; w: num
     return {
       opacity: Math.sin(t * Math.PI),
       transform: [
-        { translateX: dx * t * (2.14 - t) },
-        { translateY: dy * t * 2 + w * t * t * 1.92 },
+        { translateX: dx * (0.45 + t * (1.03 - t * 0.57)) },
+        { translateY: dy * t * 2 + w * t * t * 1.86 },
         { rotate: (t * (i % 2 ? 220 : -330)) + 'deg' },
         { scale: Math.min(1, t * 5) },
       ],
@@ -45,14 +46,14 @@ function Confetti({ i, time, w }: { i: number; time: SharedValue<number>; w: num
   );
 }
 
-function Celebrate({ width, y }: { width: number; y: number }) {
+function Celebrate({ width, y, discovery }: { width: number; y: number; discovery: boolean }) {
   const clock = useSharedValue(0);
   useEffect(() => {
-    clock.value = withDelay(80, withTiming(1, { duration: 1340, easing: Easing.linear }));
+    clock.value = withDelay(210, withTiming(1, { duration: 1280, easing: Easing.linear }));
   }, [clock]);
   return (
     <View style={{ position: 'absolute', top: y, left: width * 0.48 }} pointerEvents="none">
-      {Array.from({ length: 18 }, (_, i) => <Confetti key={i} i={i} time={clock} w={width} />)}
+      {Array.from({ length: discovery ? 18 : 8 }, (_, i) => <Confetti key={i} i={i} time={clock} w={width} />)}
     </View>
   );
 }
@@ -62,6 +63,7 @@ export function Taste({ game, layout, feedback, dispatch, height }: Omit<ScreenP
 }) {
   const { w } = layout;
   const { top, stage, name, rack } = tastingLayout(w, height);
+  const { jar, jarTop } = mashLayout(w, height);
   const { recipe, save, fresh, face } = game;
   const reduced = useReducedMotion();
   const plank = w * 0.98;
@@ -74,13 +76,14 @@ export function Taste({ game, layout, feedback, dispatch, height }: Omit<ScreenP
   }, [feedback, fresh]);
   return (
     <View style={{ width: w, height, alignItems: 'center' }}>
-      <Arrival from={40} scale={0.84} style={{ position: 'absolute', top }}>
+      <View style={{ position: 'absolute', top }}>
         <Tasting width={w} height={stage} recipe={recipe} texture={save.textures[recipe.key]}
+          jarStart={fresh ? { x: w / 2, y: jarTop + jar / 2 - top, size: jar } : undefined}
           initialFace={face} crowned={save.recent.length === recipes.length} onEffect={feedback}
           onShuffle={next => dispatch({ type: 'shuffle', key: next.key })}
           onBite={() => dispatch({ type: 'bite' })} />
-      </Arrival>
-      <Arrival from={-10} delay={80} style={{ ...s.hanging, top: top + stage + 0.04 * name, height: name }}>
+      </View>
+      <Arrival from={-10} delay={fresh ? 335 : 80} style={{ ...s.hanging, top: top + stage + 0.04 * name, height: name }}>
         <Toy accessibilityLabel={'Mix ' + recipe.name + ' again'} accessibilityLiveRegion="polite"
           accessibilityHint="Put these fruits back in the bowl to make another batch"
           onPress={() => { feedback('lift', 2); dispatch({ type: 'remix' }); }}
@@ -93,7 +96,8 @@ export function Taste({ game, layout, feedback, dispatch, height }: Omit<ScreenP
           <Glint size={name * 0.27} color="#fffdbb" delay={500} style={{ bottom: -name * 0.08, right: -0.13 * name }} />
         </Toy>
       </Arrival>
-      <View style={[s.shelf, { bottom: 0, width: w, height: rack }]}>
+      <Arrival delay={fresh ? 205 : 0} from={rack * 0.54} scale={0.97}
+        style={{ ...s.shelf, bottom: 0, width: w, height: rack }}>
         <View style={s.picks}>
           {fruits.map((fruit, id) => (
             <Toy key={id} accessibilityLabel={'Pick ' + fruit.name} hitSlop={{ top: 8, bottom: 4 }}
@@ -109,8 +113,8 @@ export function Taste({ game, layout, feedback, dispatch, height }: Omit<ScreenP
         <View pointerEvents="none" style={{ height: plank * 0.105 }}>
           <Plank width={plank} />
         </View>
-      </View>
-      {fresh && !reduced && <Celebrate width={w} y={top + stage * 0.62} />}
+      </Arrival>
+      {fresh && !reduced && <Celebrate width={w} y={top + stage * 0.62} discovery={save.jars[recipe.key] === 1} />}
     </View>
   );
 }

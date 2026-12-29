@@ -18,6 +18,8 @@ export type TastingProps = {
   recipe: Recipe;
   texture: Texture;
   crowned: boolean;
+  /** Position of the just-sealed glass, in local stage points. */
+  jarStart?: Point & { size: number };
   initialFace?: Recipe;
   onEffect?: (kind: ToastEffect, id?: number) => void;
   onBite?: () => void;
@@ -38,7 +40,7 @@ function invite(hint: SharedValue<number>, still: boolean) {
   ), -1));
 }
 
-export function useTasting({ width, height, recipe, texture, crowned, initialFace, onEffect, onBite, onShuffle }: TastingProps) {
+export function useTasting({ width, height, recipe, texture, crowned, jarStart, initialFace, onEffect, onBite, onShuffle }: TastingProps) {
   const [face, setFace] = useState<Recipe>();
   const ids = face?.ids ?? [];
   const lemon = recipe.ids.includes(4);
@@ -58,14 +60,15 @@ export function useTasting({ width, height, recipe, texture, crowned, initialFac
   const pickup = useSharedValue<Point>(stage.spoon);
   const from = useSharedValue<Point>(rest);
   const mounted = useRef(true);
+  const fresh = !!jarStart;
 
   useLayoutEffect(() => {
     mounted.current = true;
-    position.value = withSpring(stage.spoon, spring);
+    position.value = withDelay(fresh ? 160 : 0, withSpring(stage.spoon, spring));
     look.value = watchSpoon;
     invite(hint, still);
     return () => { mounted.current = false; };
-  }, [position, look, hint, still]);
+  }, [position, look, hint, still, fresh]);
 
   // A new batch can start while a callback from the previous bite is in flight.
   function sound(kind: ToastEffect, fruit?: number) {
