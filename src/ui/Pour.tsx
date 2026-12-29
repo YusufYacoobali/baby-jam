@@ -8,7 +8,7 @@ import Animated, {
 import { scheduleOnRN, scheduleOnUI } from 'react-native-worklets';
 import { skin, wrap } from '../../prototype/art.js';
 import { canPour, recipes, type Game, type Recipe, type Texture } from '../game/game';
-import { liftJar, remainingPour } from '../game/pour';
+import { lidPose, liftJar, remainingPour } from '../game/pour';
 import type { Feedback } from '../game/useFeedback';
 import type { MashEntry } from '../mash/StartPad';
 import { Toast } from '../toast/Toast';
@@ -267,13 +267,12 @@ function Glass({ size, recipe, texture, motion, ready }: {
       ],
     };
   });
-  const lidPose = useAnimatedStyle(() => {
-    const t = lid.value;
+  const lidStyle = useAnimatedStyle(() => {
+    const pose = lidPose(lid.value);
     return {
       transform: [
-        { translateX: -size * 0.75 * t },
-        { translateY: size * (0.62 * t - 0.6 * Math.sin(t * Math.PI)) },
-        { rotate: -t * 15 + 'deg' }, { scale: 1 - t * 0.35 },
+        { translateX: size * pose.x }, { translateY: size * pose.y },
+        { rotate: pose.degrees + 'deg' }, { scale: pose.scale },
       ],
     };
   });
@@ -316,7 +315,7 @@ function Glass({ size, recipe, texture, motion, ready }: {
             <Glint size={size * 0.14} delay={440} style={{ top: size * 0.09, right: -size * 0.01 }} />
           </Animated.View>}
         </Animated.View>
-        <Animated.View pointerEvents="none" style={[s.layer, lidPose]}>
+        <Animated.View pointerEvents="none" style={[s.layer, lidStyle]}>
           <Sprite xml={lidArt(ready ? recipe.color : '#ecb889')} width={size} />
         </Animated.View>
       </View>

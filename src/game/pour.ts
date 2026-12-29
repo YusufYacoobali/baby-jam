@@ -14,3 +14,17 @@ export function remainingPour(progress: number, automatic: boolean) {
   const remaining = Math.max(0, 1 - progress);
   return Math.round(remaining * (automatic ? tapDuration : holdDuration));
 }
+
+// Positions are relative to a full jar. A spring may run past 1 as the lid
+// lands. Turn that overshoot into a small bounce back up from the counter.
+export function lidPose(progress: number) {
+  'worklet';
+  const t = Math.min(1, Math.max(0, progress));
+  const hop = Math.min(0.2, Math.max(0, progress - 1));
+  return {
+    x: -0.75 * t - 0.12 * hop,
+    y: 0.52 * t - 0.56 * Math.sin(t * Math.PI) - 0.58 * hop,
+    degrees: -15 * t - 36 * hop,
+    scale: 1 - 0.35 * t + 0.08 * hop,
+  };
+}
