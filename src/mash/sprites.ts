@@ -80,10 +80,30 @@ function splat(id: number) {
   });
 }
 
+const daisy = 'M-34-47C-44-116 44-116 34-47C99-77 125 6 55 18C103 68 34 119 0 58' +
+  'C-35 119-103 68-55 18C-125 6-99-77-34-47Z';
+const star = 'M-13-86Q-1-112 14-86L36-44L83-38Q110-34 91-13L58 19L68 69Q72 96 47 83L0 60' +
+  'L-44 83Q-73 99-68 68L-58 19L-91-13Q-112-36-81-38L-35-44Z';
+
 function piece(id: number, kind: number) {
   return picture(d => {
-    dot(d, 3, 9, 94, '#4b0828', 0, 0.23);
-    if (kind === 0) {
+    if (kind < 3) dot(d, 3, 9, 94, '#4b0828', 0, 0.23);
+    if (kind === 3 || kind === 4) {
+      const shape = kind === 3 ? daisy : star;
+      d.canvas.translate(3, 10);
+      mark(d, shape, '#780f38');
+      d.canvas.translate(-3, -10);
+      mark(d, shape, kind === 3 ? skin[id] : '#ffda42', ink, 11);
+      if (kind === 3) {
+        mark(d, 'M-17-67Q-12-84 4-80 M-74-23Q-71-35-62-36', '', cream, 12);
+        mark(d, 'M-56 56Q-48 78-26 63 M26 63Q48 78 56 56', '', deep[id], 12);
+        dot(d, 0, 2, 46, '#ffeb79');
+        dot(d, 0, 2, 46, '#f39934', 6);
+      } else {
+        mark(d, 'M-14-44L-3-67 M-69-20L-49-23', '', cream, 12);
+        mark(d, 'M-43 55L-3 34Q2 32 8 35L44 54', '', '#ff961f', 12);
+      }
+    } else if (kind === 0) {
       dot(d, 0, 0, 94, skin[id]);
       dot(d, 0, 0, 94, ink, 11);
       arc(d, 0, -8, 82, 34, 113, deep[id], 14);
@@ -103,10 +123,12 @@ function piece(id: number, kind: number) {
       oval(d, 18, -21, 8, 14, '#fff0a6');
       oval(d, 6, 17, 7, 13, '#fff0a6');
     } else {
-      oval(d, -34, -2, 8.5, 11, ink);
-      oval(d, 34, -2, 8.5, 11, ink);
-      oval(d, -47, 13, 10, 5.8, '#ff697f');
-      oval(d, 47, 13, 10, 5.8, '#ff697f');
+      const dx = kind < 3 ? 34 : kind === 3 ? 21 : 27;
+      oval(d, -dx, -2, 8.5, 11, ink);
+      if (kind === 4) mark(d, 'M18 0Q26-13 36-2', '', ink, 8);
+      else oval(d, dx, -2, 8.5, 11, ink);
+      oval(d, -dx - 13, 13, 10, 5.8, '#ff697f');
+      oval(d, dx + 13, 13, 10, 5.8, '#ff697f');
       mark(d, 'M-14 5Q-1 28 14 5', '', ink, 8.5);
     }
   });
@@ -175,7 +197,7 @@ function fruit(id: number) {
   const [rest, press, happy, wow] = ['rest', 'press', 'happy', 'wow'].map(mood => character(id, mood));
   return {
     rest, press, happy, wow, juice: juice(id), splat: splat(id),
-    pieces: [piece(id, 0), piece(id, 1), piece(id, 2)],
+    pieces: [piece(id, 0), piece(id, 1), piece(id, 2), piece(id, 3), piece(id, 4), happy],
   };
 }
 

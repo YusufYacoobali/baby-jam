@@ -1,7 +1,7 @@
 import { ClipOp } from '@shopify/react-native-skia';
 import { ink, skin } from '../../prototype/art.js';
 import { arc, begin, brush, dot, finish, oval, stamp, trace, type Drawing } from './paint';
-import { C, R, SIDE, clamp, remainingScale, type MashState, type Whole } from './physics';
+import { C, MASH_SECONDS, R, SIDE, WAVES, clamp, type MashState, type Whole } from './physics';
 import type { MashSprites } from './sprites';
 
 export const BLEED = 70;
@@ -114,7 +114,8 @@ function ribbons(d: Drawing, m: MashState, base: string) {
   const dx = clamp((m.finger.x - C) * 0.38, -80, 80) * pull;
   const dy = clamp((m.finger.y - C) * 0.38, -80, 80) * pull;
   const bands = Math.max(2, m.whole.length);
-  const twist = 1.85 + clamp(m.stirred / 1390) * 4.16 + smooth * 2.2;
+  const folded = m.active / MASH_SECONDS;
+  const twist = 1.85 + folded * 4.16 + clamp(m.stirred / 1390) * (1 - folded) * 1.6 + smooth * 2.2;
   dot(d, C, C, R, base);
   for (let i = 0; i < bands + 1; i++) {
     const shine = i === bands;
@@ -136,7 +137,7 @@ function ribbons(d: Drawing, m: MashState, base: string) {
       y = ny;
     }
     const path = d.path.detach();
-    const width = shine ? 26 : 80 - smooth * 35;
+    const width = shine ? 26 : 80 - folded * 18 - smooth * 17;
     d.canvas.save();
     d.canvas.translate(0, shine ? 8 : 12);
     d.canvas.drawPath(path, brush(d, '#510e3e', width + 5, shine ? smooth * 0.18 : 0.14));
@@ -153,15 +154,15 @@ function ribbons(d: Drawing, m: MashState, base: string) {
 
 function liquid(d: Drawing, m: MashState, art: MashSprites, color: string) {
   'worklet';
-  const age = m.time - m.readyAt;
-  if (m.readyAt < 0 || age < 0.3) {
+  const age = m.time - m.poolAt;
+  if (m.poolAt < 0 || age < 0.3) {
     for (const f of m.whole) {
       if (f.burstAt < 0) continue;
       const size = f.r * 1.47 * (m.reduced ? 1 : bounce(m.time - f.burstAt + 0.052));
       stamp(d, art.fruit[f.id].splat, f.x, f.y, size, size, f.id * 37);
     }
   }
-  if (m.readyAt < 0) return;
+  if (m.poolAt < 0) return;
   const c = d.canvas;
   const scale = m.reduced ? 1 : 1 - 0.84 * (1 - clamp(age / 0.29)) ** 3;
   c.save();
@@ -214,11 +215,21 @@ function trail(d: Drawing, m: MashState, art: MashSprites) {
 function bits(d: Drawing, m: MashState, art: MashSprites) {
   'worklet';
   const t = m.reduced ? 0 : m.time;
+  const invite = !m.down && m.poolAt >= 0 && m.readyAt < 0 && m.time - m.touched > 3;
   for (const p of m.pieces) {
     const radius = p.r * (m.reduced ? 1 : bounce(m.time - p.born));
     const stretch = Math.sin(t * 4 + p.x * 0.2) * 0.038;
+    if (invite && p === m.pieces[0]) {
+      const pulse = m.reduced ? 0.35 : (t - m.touched - 3) % 1;
+      dot(d, p.x, p.y, radius * (1.08 + pulse * 0.77), cream, 8, 1 - pulse);
+      stamp(d, art.sparkle, p.x - radius * 0.93, p.y - radius * 0.97, 13 + pulse * 6);
+    }
     stamp(d, art.fruit[p.id].pieces[p.kind], p.x, p.y, radius * (1 + stretch),
       radius * (1 - stretch), p.angle * radToDeg + Math.sin(t * 2.9 + p.y) * 7);
+    if (!m.reduced && p.kind >= 3 && m.time - p.born < 0.48) {
+      const shine = Math.sin(Math.PI * (m.time - p.born) / 0.48);
+      stamp(d, art.sparkle, p.x + radius * 0.76, p.y - radius * 0.84, shine * 16);
+    }
   }
   for (const b of m.bubbles) {
     const scale = m.reduced ? 1 : bounce(m.time - b.born) * (1 + 0.065 * Math.sin(t * 5 + b.x));
@@ -260,6 +271,7 @@ function effects(d: Drawing, m: MashState, art: MashSprites) {
       trace(d, '#ffab84', r * 1.85);
       stamp(d, fruit.juice, x, y, r * 1.3, r, a);
     } else if (p.kind === 'star') stamp(d, art.sparkle, x, y, r * 1.48, r * 1.48, k * 280);
+    else if (p.kind === 'daisy') stamp(d, fruit.pieces[3], x, y, r * 1.53, r * 1.53, k * 120);
     else if (p.kind === 'seed') stamp(d, art.pip, x, y, r * 1.2, r * 1.25, a + k * 240);
     else if (p.kind === 'cube' || p.kind === 'grape') {
       stamp(d, fruit.pieces[p.kind === 'cube' ? 2 : 0], x, y, r * 1.4, r * 1.4, k * 240);
@@ -279,14 +291,36 @@ function rim(d: Drawing, m: MashState, art: MashSprites) {
   }
 }
 
-function shrink(d: Drawing, scale: number) {
+// A glossy golden thread fills the pink rim with every motion. Each pip
+// marks the next pocket of fruit. The glint follows the end of the thread.
+function progress(d: Drawing, m: MashState, art: MashSprites) {
   'worklet';
-  if (scale === 1) return;
-  d.canvas.translate(C * (1 - scale), (C + R) * (1 - scale));
-  d.canvas.scale(scale, scale);
+  if (m.poolAt < 0) return;
+  const r = 293;
+  const fraction = m.active / MASH_SECONDS;
+  if (fraction > 0) {
+    arc(d, C, C, r, -90, fraction * 360, '#e97923', 13);
+    arc(d, C, C, r, -90, fraction * 360, '#ffdc38', 10);
+    arc(d, C, C, r + 3, -90, fraction * 360, '#fff5a1', 3);
+  }
+  for (let i = 1; i < WAVES; i++) {
+    const a = Math.PI * 2 * i / WAVES;
+    const x = C + Math.sin(a) * r, y = C - Math.cos(a) * r;
+    if (i > m.wave) {
+      dot(d, x, y, 8, '#bf3656');
+      dot(d, x, y, 5, cream);
+    } else {
+      const pulse = m.reduced || i < m.wave ? 0 : Math.sin(Math.PI * clamp((m.time - m.waveAt) / 0.56));
+      stamp(d, art.sparkle, x, y, 14 + pulse * 15);
+    }
+  }
+  const turn = fraction * Math.PI * 2;
+  const x = C + Math.sin(turn) * r, y = C - Math.cos(turn) * r;
+  const pop = m.reduced || m.readyAt < 0 ? 0 : Math.sin(Math.PI * clamp((m.time - m.readyAt) / 0.53));
+  stamp(d, art.sparkle, x, y, 21 + pop * 12);
 }
 
-export function draw(m: MashState, art: MashSprites, color: string, pour: number, includePlate = true) {
+export function draw(m: MashState, art: MashSprites, color: string, includePlate = true) {
   'worklet';
   const d = begin(SIDE + BLEED * 2, 0);
   const c = d.canvas;
@@ -299,10 +333,8 @@ export function draw(m: MashState, art: MashSprites, color: string, pour: number
     c.translate(6 * force * Math.sin(118 * m.time), 7 * force * Math.sin(151 * m.time));
   }
   if (includePlate) c.drawPicture(art.bowl);
-  const scale = remainingScale(pour);
-  if (m.burstCount && scale) {
+  if (m.burstCount) {
     c.save();
-    shrink(d, scale);
     c.clipPath(art.interior, ClipOp.Intersect, true);
     liquid(d, m, art, color);
     trail(d, m, art);
@@ -310,16 +342,14 @@ export function draw(m: MashState, art: MashSprites, color: string, pour: number
     c.restore();
   }
   rim(d, m, art);
-  let invite = !m.down && m.time - m.touched >= 3;
+  progress(d, m, art);
+  let invite = m.target < 0 && m.time - m.touched >= 3;
   for (let i = 0; i < m.whole.length; i++) {
     const p = m.whole[i];
     if (p.burstAt >= 0) continue;
     whole(d, m, art, p, i, invite);
     invite = false;
   }
-  if (scale && (m.rings.length || m.drops.length)) {
-    shrink(d, scale);
-    effects(d, m, art);
-  }
+  if (m.rings.length || m.drops.length) effects(d, m, art);
   return finish(d);
 }
