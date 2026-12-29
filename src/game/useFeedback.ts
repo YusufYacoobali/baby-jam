@@ -34,7 +34,9 @@ function createRoomTone() {
   let playing = false;
   return {
     start() {
-      if (playing) return;
+      // Some browsers deny autoplay until the first touch is lifted. A
+      // pending or denied request must never strand a silent player.
+      if (playing && (Platform.OS !== 'web' || !player?.paused)) return;
       if (!player) {
         player = createAudioPlayer(require('../../assets/audio/kitchen.wav'), {
           updateInterval: 2500, keepAudioSessionActive: true, allowsExternalPlayback: false,
@@ -61,12 +63,40 @@ function prepare(bank: Bank, name: Clip) {
   const existing = bank.get(name);
   if (existing) return existing;
   const player = createAudioPlayer(clips[name], {
-    updateInterval: 1000, keepAudioSessionActive: true, allowsExternalPlayback: false,
+    updateInterval: 5000, keepAudioSessionActive: true, allowsExternalPlayback: false,
   });
   player.shouldCorrectPitch = false;
   const voice = { player, version: 0 };
   bank.set(name, voice);
   return voice;
+}
+
+// Each Android player owns an ExoPlayer and a MediaSession. Warm at most one
+// per frame and only for the part of the kitchen the player is approaching.
+function createWarmer(voices: Bank, allowed: () => boolean) {
+  const order: Clip[] = ['pick', 'lift', 'pop2', 'boing', 'squish', 'pop', 'burst', 'splat', 'crunch',
+    'pour', 'lid', 'jar', 'slurp'];
+  let next = 0;
+  let end = 4;
+  let frame: number | undefined;
+  function warm() {
+    frame = undefined;
+    if (!allowed()) return;
+    while (next < end && voices.has(order[next])) next++;
+    if (next < end) prepare(voices, order[next++]);
+    if (next < end) frame = requestAnimationFrame(warm);
+  }
+  return {
+    start(kind?: Cue) {
+      if (kind === 'pick') end = Math.max(end, 9);
+      if (kind === 'start') end = order.length;
+      if (frame === undefined && next < end && allowed()) frame = requestAnimationFrame(warm);
+    },
+    stop() {
+      if (frame !== undefined) cancelAnimationFrame(frame);
+      frame = undefined;
+    },
+  };
 }
 
 function hush(bank: Bank, name?: Clip) {
@@ -77,11 +107,20 @@ function hush(bank: Bank, name?: Clip) {
   }
 }
 
+function androidPulse(kind: 'lid' | 'burst') {
+  // Confirm and Gesture_End require Android 11. Use platform clicks on
+  // older phones so the interaction still follows system haptic settings.
+  const { Confirm, Gesture_End, Context_Click, Clock_Tick } = Haptics.AndroidHaptics;
+  return Number(Platform.Version) >= 30
+    ? (kind === 'lid' ? Confirm : Gesture_End)
+    : (kind === 'lid' ? Context_Click : Clock_Tick);
+}
+
 function pulse(kind: Cue) {
   if (Platform.OS === 'web') return;
   if (kind === 'lid' || kind === 'burst') {
     const effect = Platform.OS === 'android'
-      ? Haptics.performAndroidHapticsAsync(kind === 'lid' ? Haptics.AndroidHaptics.Confirm : Haptics.AndroidHaptics.Gesture_End)
+      ? Haptics.performAndroidHapticsAsync(androidPulse(kind))
       : Haptics.impactAsync(kind === 'lid' ? Haptics.ImpactFeedbackStyle.Rigid : Haptics.ImpactFeedbackStyle.Soft);
     void effect.catch(() => {});
   } else if (kind === 'pick' || kind === 'return' || kind === 'shuffle') {
@@ -101,11 +140,14 @@ export function useFeedback(enabled: boolean): Feedback {
   const sound = useRef(enabled);
   const active = useRef(true);
   const room = useRef<ReturnType<typeof createRoomTone> | null>(null);
+  const warmer = useRef<ReturnType<typeof createWarmer> | null>(null);
 
   useEffect(() => {
     const voices = bank.current;
     const ambience = createRoomTone();
     room.current = ambience;
+    const prep = createWarmer(voices, () => sound.current && active.current);
+    warmer.current = prep;
     active.current = !AppState.currentState || AppState.currentState === 'active';
     void setAudioModeAsync({
       playsInSilentMode: false,
@@ -117,27 +159,22 @@ export function useFeedback(enabled: boolean): Feedback {
         ambience.start();
       }
     }).catch(() => {});
-    // Preparing a player creates a native playback session. Spread that work
-    // across frames, keeping the first taps available immediately.
-    const order: Clip[] = ['pick', 'lift', 'pop2', 'boing', 'pop', 'squish',
-      'burst', 'splat', 'crunch', 'pour', 'lid', 'jar', 'slurp'];
-    let frame: number;
-    function warm() {
-      for (let i = 0; i < 2 && order.length; i++) prepare(voices, order.shift()!);
-      if (order.length) frame = requestAnimationFrame(warm);
-    }
-    warm();
     const subscription = AppState.addEventListener('change', state => {
       active.current = state === 'active';
       if (!active.current) {
+        prep.stop();
         ambience.pause();
         hush(voices);
-      } else if (sound.current && Platform.OS !== 'web') ambience.start();
+      } else if (sound.current) {
+        prep.start();
+        if (Platform.OS !== 'web') ambience.start();
+      }
     });
     return () => {
       active.current = false;
       subscription.remove();
-      cancelAnimationFrame(frame);
+      prep.stop();
+      warmer.current = null;
       room.current = null;
       ambience.dispose();
       hush(voices);
@@ -148,7 +185,10 @@ export function useFeedback(enabled: boolean): Feedback {
 
   useEffect(() => {
     sound.current = enabled;
-    if (!enabled) {
+    if (enabled) {
+      warmer.current?.start();
+    } else {
+      warmer.current?.stop();
       room.current?.pause();
       hush(bank.current);
     }
@@ -163,13 +203,16 @@ export function useFeedback(enabled: boolean): Feedback {
     pulse(kind);
     if (kind === 'mute') {
       sound.current = false;
+      warmer.current?.stop();
       room.current?.pause();
       hush(bank.current);
       return;
     }
     if (kind === 'unmute') sound.current = true;
     if (!sound.current) return;
+    if (Platform.OS === 'web' && navigator.userActivation?.hasBeenActive === false) return;
     room.current?.start();
+    if (kind === 'pick' || kind === 'start') warmer.current?.start(kind);
     const play = (name: Clip, pitch = 1, volume = 0.62) => {
       // On Android isLoaded is false once a clip ends. A seek is still valid.
       const voice = prepare(bank.current, name);
