@@ -1,19 +1,27 @@
-import { Circle, Group, Oval } from '@shopify/react-native-skia';
+import { Circle, Group, Oval, Path, RoundedRect } from '@shopify/react-native-skia';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { Easing, useDerivedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { recipes, type Recipe } from '../game/game';
 import { GameCanvas } from '../ui/GameCanvas';
-import { Cheek, Crown, Eye, Hair, Leaf, Mouth, TraitHint, Whisker } from './Traits';
-import { Shape, Stroke } from './ink';
+import { Cheek, Crown, Eye, Mouth } from './Traits';
+import { Glaze, PaintedJam, Smudges, Tool } from './Toppings';
+import { art, Shape, Stroke } from './ink';
 import { useToastMotion, type ToastMotion } from './motion';
-import { shuffleIndex, stage, type Side } from './stage';
+import { shuffleIndex, stage, type Side, type ToastMode } from './stage';
 
 const crust = 'M-92 -23 C-137 -68 -79 -129 -16 -101 Q15 -119 57 -103 C98 -100 133 -57 91 -22 L91 68 Q91 95 64 95 H-65 Q-92 95 -92 68Z';
 const crumb = 'M-75 -28 C-113 -64 -78 -98 -34 -87 Q-17 -82 -6 -89 Q10 -98 40 -91 Q52 -87 65 -86 C98 -83 102 -48 74 -29 L74 57 Q74 78 55 78 H-54 Q-75 78 -75 57Z';
 const sides = [-1, 1] as const;
 
-function Bread() {
+function Bread({ motion, color, mode }: { motion: ToastMotion; color?: string; mode: ToastMode }) {
+  // Start with a little cream under cool colours to keep blueberry and
+  // grape luminous instead of mixing them into the orange crust.
+  const tint = useDerivedValue(() => motion.bloom.value * (mode === 0 ? 0.88 : 0.11));
+  const wash = color && '#' + [1, 3, 5].map(start => {
+    const channel = parseInt(color.slice(start, start + 2), 16);
+    return Math.round(255 * 0.69 + channel * 0.31).toString(16);
+  }).join('');
   return (
     <>
       <Group transform={[{ translateY: 11 }]}>
@@ -22,6 +30,7 @@ function Bread() {
       <Shape d={crust} fill="#f7ab4e" width={7.5} />
       <Stroke d="M-99 -62 Q-95 -83 -73 -91 M-64 -94 L-60 -94" width={5} color="#ffcf72" />
       <Shape d={crumb} fill="#ffe8ab" width={4} color="#db863b" />
+      {wash && <Path path={art(crumb)} color={wash} opacity={tint} />}
       {[
         [-59, -65, 4.3], [-51, -74, 2.9], [-46, -57, 2.7], [24, -69, 2.6],
         [63, -54, 3.4], [-60, 53, 3.1], [48, 58, 3.6], [59, 53, 2.2],
@@ -32,12 +41,13 @@ function Bread() {
 
 function Limb({ side, motion: { pose, reach } }: { side: Side; motion: ToastMotion }) {
   const wave = useDerivedValue(() => [
-    { translateX: 83 * side }, { translateY: 40 }, { scaleX: side },
-    { rotate: pose.value.breathe * 0.075 + side * 0.15 * pose.value.sway - 0.37 * pose.value.jump + 0.34 * reach.value },
+    { translateX: (83 + pose.value.jump * 5) * side }, { translateY: 40 }, { scaleX: side },
+    { rotate: (pose.value.breathe * 0.075 + side * 0.15 * pose.value.sway) * (1 - pose.value.jump)
+      - 0.12 * pose.value.jump - side * 0.27 * pose.value.lean + 0.34 * reach.value },
   ]);
   const kick = useDerivedValue(() => [
-    { translateX: 33 * side }, { translateY: 97 }, { scaleX: side },
-    { rotate: -0.48 * pose.value.jump - side * 0.15 * pose.value.chew },
+    { translateX: 33 * side + 4 * pose.value.lean }, { translateY: 97 + 4 * pose.value.jump }, { scaleX: side },
+    { rotate: -0.12 * pose.value.jump + side * 0.39 * pose.value.lean - side * 0.15 * pose.value.chew },
   ]);
   return (
     <>
@@ -54,11 +64,12 @@ function Limb({ side, motion: { pose, reach } }: { side: Side; motion: ToastMoti
 type ToonProps = {
   recipe?: Recipe;
   crowned?: boolean;
+  mode?: ToastMode;
 };
 
-export function Character({ recipe, crowned, motion }: ToonProps & { motion: ToastMotion }) {
+export function Character({ recipe, crowned, motion, mode = 0, interactive }: ToonProps & { motion: ToastMotion; interactive?: boolean }) {
   const { pose, gaze } = motion;
-  const ids = recipe?.ids ?? [];
+  const color = recipe?.color;
   const tilt = useDerivedValue(() => {
     const { lift, stretch, tilt } = pose.value;
     return [
@@ -80,30 +91,44 @@ export function Character({ recipe, crowned, motion }: ToonProps & { motion: Toa
       </Group>
       <Group transform={tilt}>
         {sides.map(side => <Limb key={side} side={side} motion={motion} />)}
-        <Bread />
-        {ids.includes(5) && sides.map(side => <Leaf key={side} side={side} motion={motion} />)}
-        {ids.includes(3) && <Hair motion={motion} />}
-        {crowned && <Crown motion={motion} />}
+        <Bread motion={motion} color={color} mode={mode} />
+        {color && mode === 0 && (
+          <Group clip={art(crumb)}>
+            {interactive && <PaintedJam motion={motion} color={color} />}
+            <Glaze motion={motion} color={color} />
+          </Group>
+        )}
+        {color && mode === 2 && (
+          <Group>
+            {[-54, -36, -13, 8, 26, 45, 61].map((x, i) => (
+              <Group key={x} transform={[
+                { translateX: x }, { translateY: -62 + Math.sin(i * 1.5) * 9 },
+                { rotate: i * 1.15 - 0.48 },
+              ]}>
+                <RoundedRect x={-6} y={-2.8} width={12} height={5.6} r={3} color={i % 2 ? '#fffbe6' : color} />
+              </Group>
+            ))}
+          </Group>
+        )}
+        {crowned && <Crown motion={motion} color={color} />}
         <Group transform={glance}>
           {sides.map(side => (
             <Group key={side}>
-              <Cheek side={side} motion={motion} berry={ids.includes(0)} />
-              <Eye side={side} motion={motion} blue={ids.includes(1)} />
+              <Cheek side={side} motion={motion} />
+              <Eye side={side} motion={motion} />
             </Group>
           ))}
-          <Mouth motion={motion} lemon={ids.includes(4)} peach={ids.includes(2)} jam={recipe?.color} />
-          {ids.includes(2) && sides.map(side => (
-            <Whisker key={side} side={side} motion={motion} berry={ids.includes(0)} />
-          ))}
-          {!!recipe && <TraitHint motion={motion} />}
+          <Mouth motion={motion} />
         </Group>
+        {color && mode === 1 && <Smudges color={color} motion={motion} />}
+        {color && interactive && mode !== 2 && <Tool motion={motion} mode={mode} color={color} />}
       </Group>
     </>
   );
 }
 
 // A small onlooker for the counter, sharing all the artwork and idle animation.
-export function Toast({ size, recipe, crowned, watchBowl, onPress, onShuffle }: ToonProps & {
+export function Toast({ size, recipe, mode, crowned, watchBowl, onPress, onShuffle }: ToonProps & {
   size: number; watchBowl?: boolean; onPress?: () => void; onShuffle?: (face: Recipe) => void;
 }) {
   const motion = useToastMotion(true, watchBowl);
@@ -116,7 +141,7 @@ export function Toast({ size, recipe, crowned, watchBowl, onPress, onShuffle }: 
       <Group transform={[
         { translateX: pad + size * 0.5 }, { translateY: pad + size * (crowned ? 0.537 : 0.5) }, { scale },
       ]}>
-        <Character recipe={face} crowned={crowned} motion={motion} />
+        <Character recipe={face} crowned={crowned} motion={motion} mode={mode} />
       </Group>
     </GameCanvas>
   );

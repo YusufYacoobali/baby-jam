@@ -5,19 +5,24 @@ import {
   type SharedValue,
 } from 'react-native-reanimated';
 import { scheduleOnRN, scheduleOnUI } from 'react-native-worklets';
-import { recipes, type Recipe, type Texture } from '../game/game';
+import { recipes, type JarLabel, type Recipe, type Texture } from '../game/game';
 import { useToastMotion } from './motion';
 import {
-  bodyPoint, bubblePoint, curlAt, fitStage, mouth, overToast, shuffleIndex, spoonStart, stage, targetAt, type Point, type Target,
+  allSmears, bodyPoint, fitStage, mouth, nextBeat, onBread, overToast, paintStroke, shuffleIndex,
+  smears, spoonStart, stage, targetAt, wipe, type Point, type Target, type ToastMode,
 } from './stage';
 
-export type ToastEffect = 'crunch' | 'slurp' | 'boing' | 'heartbeat' | 'bubble' | 'pop' | 'shuffle';
+export type ToastEffect = 'crunch' | 'slurp' | 'boing' | 'pick' | 'pop' | 'shuffle';
 export type TastingProps = {
   width: number;
   height: number;
   recipe: Recipe;
   texture: Texture;
   crowned: boolean;
+  mode?: ToastMode;
+  /** Also cue the spoon when the selected tool is pressed a second time. */
+  modePress?: number;
+  label?: JarLabel;
   newCrown?: boolean;
   /** Position of the just-sealed glass, in local stage points. */
   jarStart?: Point & { size: number };
@@ -42,25 +47,25 @@ function invite(hint: SharedValue<number>, still: boolean) {
   ), -1));
 }
 
-export function useTasting({ width, height, recipe, texture, crowned, newCrown, jarStart, initialFace, traitsActive, onEffect, onBite, onShuffle }: TastingProps) {
-  // Returning from the pantry restores the toys already in play. Picking a
-  // jar, even the same one, always lets the first tap offer a fresh bite.
+export function useTasting({ width, height, recipe, texture, crowned, mode = 0, modePress = 0, newCrown, jarStart,
+  initialFace, traitsActive, onEffect, onBite, onShuffle }: TastingProps) {
   const [face, setFace] = useState(traitsActive ? initialFace : undefined);
   const resume = useRef(traitsActive);
-  const ids = face?.ids ?? [];
-  const lemon = recipe.ids.includes(4);
   const { scale, x: left, y: top } = fitStage(width, height);
-  const motion = useToastMotion(texture === 'chunky', false, ids);
-  const { still, look, reach, bite, bloom, heart, twirl, moustache, curl, pull, pucker, ear, wobble,
-    side, lick, pose, gaze, quiet } = motion;
+  const motion = useToastMotion(texture === 'chunky');
+  const { still, look, reach, bite, bloom, wobble, side, lick, pose, beat, streak, confetti,
+    dabs, stains, touch, rubbing, tickle } = motion;
   const position = useSharedValue<Point>(still ? stage.spoon : spoonStart);
   const lift = useSharedValue(0);
   const loaded = useSharedValue(1);
   const hint = useSharedValue(0);
-  const flight = useSharedValue(0);
-  const poppedAt = useSharedValue<Point>(rest);
-  const pop = useSharedValue(1);
   const busy = useSharedValue(false);
+  const active = useSharedValue(!!face);
+  const toy = useSharedValue<ToastMode>(mode);
+  const lastPress = useSharedValue(modePress);
+  const paintRow = useSharedValue(0);
+  const lastBeat = useSharedValue(-1);
+  const lastSound = useSharedValue(0);
   const target = useSharedValue<Target>('outside');
   const pickup = useSharedValue<Point>(stage.spoon);
   const from = useSharedValue<Point>(rest);
@@ -84,18 +89,6 @@ export function useTasting({ width, height, recipe, texture, crowned, newCrown, 
     ));
   }, [newCrown, still, wobble]);
 
-  // After a bite, show each new toy once. Any touch cancels the invitation.
-  // Keeping this on the animation clock avoids timers surviving a new batch.
-  function inviteTraits(count: number) {
-    'worklet';
-    if (still || !count) return;
-    quiet.value = -1;
-    quiet.value = withDelay(3000, withSequence(
-      withTiming(0, { duration: 1 }), withTiming(count, { duration: count * 2900, easing: Easing.linear }),
-    ));
-  }
-
-  // A new batch can start while a callback from the previous bite is in flight.
   function sound(kind: ToastEffect, fruit?: number) {
     if (mounted.current) onEffect?.(kind, fruit);
   }
@@ -111,52 +104,81 @@ export function useTasting({ width, height, recipe, texture, crowned, newCrown, 
     setFace(next);
     onShuffle?.(next);
     onEffect?.('shuffle');
-    inviteTraits(next.ids.length);
   }
 
-  function popBubble() {
+  function jump(delay = 0) {
     'worklet';
-    if (flight.value <= 0) return;
-    poppedAt.value = bubblePoint(flight.value);
-    flight.value = 0;
-    pop.value = 0;
-    pop.value = withTiming(1, { duration: 310, easing: Easing.out(Easing.quad) });
-    if (ids.includes(3)) {
-      curl.value = 0;
-      pull.value = { x: -13, y: -20 };
-      pull.value = withSpring(rest, elastic);
-    }
-    if (ids.includes(0)) {
-      heart.value = 0.66;
-      heart.value = withSpring(0, elastic);
-    }
-    scheduleOnRN(sound, 'pop', 4);
+    if (still) return;
+    beat.value = 1;
+    beat.value = withDelay(delay, withSequence(
+      withTiming(0, { duration: 1 }),
+      withTiming(1, { duration: 492 - 22 * streak.value, easing: Easing.linear }),
+    ));
+    confetti.value = 1;
+    confetti.value = withDelay(delay + 12, withSequence(
+      withTiming(0, { duration: 1 }), withTiming(1, { duration: 585, easing: Easing.linear }),
+    ));
   }
 
-  function blow() {
+  function refresh(delay: number) {
     'worklet';
-    pucker.value = 1;
-    pucker.value = withSpring(0, spring);
-    flight.value = 0;
-    flight.value = withTiming(1, { duration: 1010, easing: Easing.out(Easing.quad) });
-    if (!still) {
-      look.value = withSequence(
-        withTiming({ x: -0.86, y: 0.06 }, { duration: 195 }),
-        withTiming({ x: -0.62, y: -0.68 }, { duration: 430 }),
-        withDelay(215, withTiming(rest, { duration: 280 })),
+    active.value = true;
+    dabs.value = [];
+    paintRow.value = 0;
+    stains.value = allSmears;
+    streak.value = 1;
+    lastBeat.value = -1;
+    bloom.value = 0;
+    bloom.value = withDelay(delay, withSpring(1, spring));
+    if (toy.value === 2) jump(delay ? 833 : 0);
+  }
+
+  function changeMode(next: ToastMode, press: number) {
+    'worklet';
+    const changed = toy.value !== next;
+    if (!changed && lastPress.value === press) return;
+    lastPress.value = press;
+    toy.value = next;
+    if (!active.value) {
+      if (busy.value || target.value !== 'outside' || still) return;
+      // Let the spoon nod towards Toast once without taking a bite.
+      hint.value = withSequence(
+        withTiming(1, { duration: 220 }),
+        withTiming(0, { duration: 285 }),
       );
+      look.value = withSequence(
+        withTiming({ x: 0.09, y: 1 }, { duration: 155 }),
+        withTiming(watchSpoon, { duration: 320 }),
+      );
+      return;
     }
-    scheduleOnRN(sound, 'bubble', 4);
+    if (!changed) return;
+    if (target.value === 'play') target.value = 'outside';
+    rubbing.value = 0;
+    tickle.value = 0;
+    beat.value = 1;
+    confetti.value = 1;
+    look.value = rest;
+    lick.value = 0;
+    bloom.value = 0.56;
+    bloom.value = withSpring(1, spring);
+    // Keep the child's painting and any half-cleaned spots while exploring.
+    if (next === 1 && !stains.value) stains.value = allSmears;
+    if (next === 2) jump();
   }
+  useLayoutEffect(() => {
+    scheduleOnUI(changeMode, mode, modePress);
+  }, [mode, modePress]);
 
-  // Only the contact frame changes the face. The gesture, not a timer,
-  // determines when the bite starts. Cancelling a drag never takes a bite.
+  // Only actual spoon contact changes the topping. A missed drag springs back.
   function feed() {
     'worklet';
     if (busy.value) return;
     busy.value = true;
     target.value = 'outside';
-    flight.value = 0;
+    beat.value = 1;
+    confetti.value = 1;
+    lick.value = 0;
     hint.value = 0;
     const near = overToast(position.value);
     const duration = near ? 140 : 340;
@@ -169,7 +191,7 @@ export function useTasting({ width, height, recipe, texture, crowned, newCrown, 
         return;
       }
       scheduleOnRN(consume);
-      inviteTraits(recipe.ids.length);
+      refresh(240);
       reach.value = withTiming(0, { duration: 70 });
       loaded.value = withSequence(
         withTiming(0, { duration: 75 }), withDelay(420, withSpring(1, spring)),
@@ -178,30 +200,63 @@ export function useTasting({ width, height, recipe, texture, crowned, newCrown, 
       position.value = withDelay(105, withTiming(stage.spoon, {
         duration: 420, easing: Easing.out(Easing.back(1.1)),
       }));
-      bloom.value = 0;
-      bloom.value = withDelay(350, withSpring(1, spring));
-      if (!still) {
-        lick.value = withDelay(650, withTiming(1, { duration: lemon ? 1870 : 1460, easing: Easing.linear }));
+      if (!still && toy.value !== 1) {
+        lick.value = withDelay(620, withTiming(1, { duration: 1180, easing: Easing.linear }));
       }
       bite.value = 0;
-      bite.value = withTiming(1, { duration: 880, easing: Easing.linear }, done => {
-        if (done && lemon && !flight.value) blow();
-        busy.value = false;
-      });
+      bite.value = withTiming(1, { duration: 880, easing: Easing.linear }, () => { busy.value = false; });
     });
+  }
+
+  function bounce() {
+    'worklet';
+    const now = Date.now();
+    if (lastBeat.value >= 0 && now - lastBeat.value < 95) return;
+    streak.value = nextBeat(lastBeat.value, now, streak.value);
+    lastBeat.value = now;
+    side.value = -side.value;
+    if (still) confetti.value = 0.45;
+    else jump();
+    scheduleOnRN(sound, 'boing', (recipe.ids[0] + streak.value - 1) % 6);
+  }
+
+  function rub(local: Point, start: boolean) {
+    'worklet';
+    const p = onBread(local);
+    const previous = start ? p : touch.value;
+    touch.value = p;
+    side.value = p.x < 0 ? -1 : 1;
+    if (toy.value === 0) {
+      const before = dabs.value;
+      const next = paintStroke(before, previous, p);
+      if (next.length !== before.length) dabs.value = next;
+      if (before.length < 30 && next.length >= 30) jump();
+      if (start) {
+        scheduleOnRN(sound, 'pick', recipe.ids[0]);
+        lastSound.value = Date.now();
+      } else if (next.length > before.length && Date.now() - lastSound.value > 230) {
+        scheduleOnRN(sound, 'pop', recipe.ids[0]);
+        lastSound.value = Date.now();
+      }
+    } else {
+      const before = stains.value;
+      const next = wipe(before, previous, p);
+      if (next !== before) {
+        stains.value = next;
+        scheduleOnRN(sound, 'pop', recipe.ids[0]);
+        if (!next) jump(70);
+      }
+    }
   }
 
   function begin(hit: Target, p: Point, local: Point = p) {
     'worklet';
-    quiet.value = -1;
-    // The new traits are already visible during the hop. Let the player
-    // touch them immediately, while the spoon is still returning.
-    if (busy.value && !(typeof hit === 'number' && bite.value > 0.42 && bite.value < 1)) return;
+    if (hit === 'toast' && active.value && !(toy.value === 1 && !stains.value)) hit = 'play';
+    if (busy.value && !(hit === 'play' && bite.value > 0.48 && bite.value < 1)) return;
     from.value = p;
     target.value = hit;
-    side.value = local.x < stage.toast.x ? -1 : 1;
     hint.value = 0;
-    if (hit === 'spoon' || hit === 'toast' || hit === 'crown' || hit === 4) lick.value = 0;
+    lick.value = 0;
     switch (hit) {
       case 'spoon':
         pickup.value = position.value;
@@ -212,87 +267,62 @@ export function useTasting({ width, height, recipe, texture, crowned, newCrown, 
         reach.value = withTiming(0.76, { duration: 170 });
         break;
       case 'crown':
-        flight.value = 0;
         wobble.value = 1;
         wobble.value = withSpring(0, elastic);
-        bloom.value = 0.15;
-        bloom.value = withSpring(1, spring);
+        refresh(0);
         scheduleOnRN(shuffle);
         break;
-      case 'bubble':
-        popBubble();
-        break;
-      case 0:
-        heart.value = still ? 1 : withSequence(
-          withTiming(1, { duration: 92 }), withTiming(0.1, { duration: 103 }),
-          withTiming(0.86, { duration: 91 }), withSpring(0, spring),
-        );
-        scheduleOnRN(sound, 'heartbeat', 0);
-        break;
-      case 1:
-        if (still) twirl.value = 0.42;
-        break;
-      case 2:
-        moustache.value = 0.26;
-        break;
-      case 3:
-        curl.value = curlAt(local);
-        pull.value = { x: 0, y: -7 };
-        break;
-      case 4:
-        blow();
-        break;
-      case 5:
-        ear.value = 0.32;
+      case 'play':
+        tickle.value = 1;
+        if (toy.value === 2) {
+          bounce();
+        } else {
+          rubbing.value = withTiming(1, { duration: 90 });
+          rub(local, true);
+        }
         break;
     }
   }
 
   function drag(p: Point) {
     'worklet';
-    if (busy.value && typeof target.value !== 'number') return;
+    if (target.value === 'outside') return;
     const dx = p.x - from.value.x;
     const dy = p.y - from.value.y;
-    if (target.value === 4 && Math.hypot(dx, dy) < 18) return;
     let focus = p;
-    switch (target.value) {
-      case 'spoon': {
-        focus = {
-          x: clamp(pickup.value.x + dx, 40, 315),
-          y: clamp(pickup.value.y + dy, 40, 396),
-        };
-        position.value = focus;
-        const d = Math.hypot(focus.x - mouth.x, focus.y - mouth.y);
-        if (d < 38) {
-          feed();
-          return;
-        }
-        reach.value = 0.34 + 0.66 * Math.max(0, 1 - d / 190);
-        break;
+    if (target.value === 'spoon') {
+      focus = {
+        x: clamp(pickup.value.x + dx, 40, 315),
+        y: clamp(pickup.value.y + dy, 40, 396),
+      };
+      position.value = focus;
+      const d = Math.hypot(focus.x - mouth.x, focus.y - mouth.y);
+      if (d < 38) {
+        feed();
+        return;
       }
-      case 2:
-        moustache.value = clamp((Math.abs(dx) * 0.6 - dy) / 46, -0.5, 1.14);
-        break;
-      case 3:
-        pull.value = { x: clamp(dx * 0.71, -46, 58), y: clamp(dy * 0.66, -34, 32) };
-        break;
-      case 5:
-        ear.value = clamp(dy / 41, -0.7, 1.36);
-        break;
+      reach.value = 0.34 + 0.66 * Math.max(0, 1 - d / 190);
+    } else if (target.value === 'play') {
+      if (toy.value === 2) {
+        if (Math.abs(dx) > 42 && Date.now() - lastBeat.value > 158) {
+          from.value = p;
+          bounce();
+        }
+      } else rub(bodyPoint(p, pose.value), false);
     }
     const x = focus.x - stage.toast.x;
     const y = focus.y - stage.toast.y;
-    const d = Math.max(56, Math.hypot(x, y));
+    const d = Math.max(68, Math.hypot(x, y));
     look.value = { x: x / d, y: y / d };
   }
 
   function release(p: Point, canceled: boolean) {
     'worklet';
-    if (busy.value && typeof target.value !== 'number') return;
     const hit = target.value;
+    if (hit === 'outside') return;
     const tap = Math.hypot(p.x - from.value.x, p.y - from.value.y) < 18;
     target.value = 'outside';
-    if (!canceled && ((hit === 'toast' && tap) ||
+    if (!canceled && ((hit === 'toast' && (tap || overToast(p))) ||
       (hit === 'spoon' && (tap || overToast(p) || overToast(position.value))))) {
       feed();
       return;
@@ -300,34 +330,15 @@ export function useTasting({ width, height, recipe, texture, crowned, newCrown, 
     if (hit === 'spoon') {
       position.value = withSpring(stage.spoon, spring);
       lift.value = withTiming(0, { duration: 200 });
+    } else if (hit === 'play') {
+      if (!canceled && !tap && toy.value !== 2) rub(bodyPoint(p, pose.value), false);
+      if (still) confetti.value = 1;
+      tickle.value = withTiming(0, { duration: 225 });
+      rubbing.value = withTiming(0, { duration: 130 });
     }
-    if (still) {
-      heart.value = 0;
-      twirl.value = 0;
-    }
-    if (hit === 1 && !canceled && tap) {
-      twirl.value = 0;
-      twirl.value = withTiming(1, { duration: 720, easing: Easing.inOut(Easing.quad) });
-    }
-    if (hit === 2) {
-      moustache.value = tap && !canceled
-        ? withSequence(withTiming(1, { duration: 100 }), withDelay(135, withSpring(0, elastic)))
-        : withSpring(0, elastic);
-    }
-    if (hit === 3) {
-      if (tap && !canceled) pull.value = { x: -10, y: -29 };
-      pull.value = withSpring(rest, elastic);
-    }
-    if (hit === 5) {
-      if (tap && !canceled) ear.value = 1.15;
-      ear.value = withSpring(0, elastic);
-    }
-    if (!canceled && (hit === 1 || hit === 2 || hit === 3 || hit === 5)) {
-      scheduleOnRN(sound, 'boing', hit);
-    }
-    if (hit !== 4 || !tap || canceled) look.value = withTiming(ids.length ? rest : watchSpoon, { duration: 325 });
+    look.value = withTiming(active.value ? rest : watchSpoon, { duration: 325 });
     reach.value = withTiming(0, { duration: 135 });
-    if (!ids.length && hit !== 'crown') invite(hint, still);
+    if (!active.value) invite(hint, still);
   }
 
   const gesture = usePanGesture({
@@ -336,17 +347,16 @@ export function useTasting({ width, height, recipe, texture, crowned, newCrown, 
     shouldCancelWhenOutside: false,
     onBegin: event => {
       'worklet';
-      if (event.pointerType === PointerType.KEY) return; // Handled by the stage keyboard action.
+      if (event.pointerType === PointerType.KEY) return;
       const p = { x: (event.x - left) / scale, y: (event.y - top) / scale };
       const local = bodyPoint(p, pose.value);
-      begin(targetAt(p, ids, crowned, flight.value, position.value, local, gaze.value), p, local);
+      begin(targetAt(p, crowned, position.value, local), p, local);
     },
     onUpdate: event => {
       'worklet';
       drag({ x: (event.x - left) / scale, y: (event.y - top) / scale });
     },
-    // A completely stationary tap can fail native pan recognition before
-    // its first MOVE. Raw UP and CANCEL distinguish it from interruption.
+    // A stationary tap can fail native pan recognition before the first MOVE.
     onTouchesUp: event => {
       'worklet';
       if (event.pointerType === PointerType.KEY) return;
@@ -361,16 +371,32 @@ export function useTasting({ width, height, recipe, texture, crowned, newCrown, 
 
   function activate(hit: Target) {
     'worklet';
-    begin(hit, mouth);
-    release(mouth, false);
+    if (hit === 'play' && active.value) {
+      if (toy.value === 1) {
+        const i = smears.findIndex((_, idx) => (stains.value & (1 << idx)) !== 0);
+        if (i < 0) return feed();
+        const spot = smears[i];
+        begin(hit, mouth, { x: stage.toast.x + spot.x, y: stage.toast.y + spot.y });
+      } else if (toy.value === 0) {
+        // One new brush stroke per screen reader action or Space press.
+        const y = stage.toast.y - 51 + paintRow.value * 26;
+        begin(hit, mouth, { x: stage.toast.x - 60, y });
+        if (target.value === 'play') {
+          rub({ x: stage.toast.x + 60, y }, false);
+          paintRow.value = (paintRow.value + 1) % 5;
+        }
+      } else begin(hit, mouth);
+      return release(mouth, false);
+    }
+    if (hit === 'crown') {
+      begin(hit, mouth);
+      release(mouth, false);
+    } else feed();
   }
 
   return {
-    // Keep an earlier expression on screen, but let the very first tap
-    // anywhere on the face feed the new jam before enabling its traits.
-    face, displayFace: face ?? initialFace, motion, gesture,
+    face, motion, gesture,
     spoon: { position, lift, loaded, hint, bite },
-    flight, poppedAt, pop,
     activate: (hit: Target) => scheduleOnUI(activate, hit),
   };
 }

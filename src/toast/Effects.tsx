@@ -1,85 +1,10 @@
-import { Circle, Group } from '@shopify/react-native-skia';
+import { Circle, Group, RoundedRect } from '@shopify/react-native-skia';
 import { useDerivedValue, type SharedValue } from 'react-native-reanimated';
 import { skin } from '../../prototype/art.js';
-import { cream, Heart, ink, Spark, Stroke } from './ink';
-import { bubblePoint, mouth, stage, type Point } from './stage';
-
-function Pearl({ x, y, r, color }: { x: number; y: number; r: number; color: string }) {
-  return (
-    <>
-      <Circle cx={x} cy={y} r={r} color={color} />
-      <Circle cx={x} cy={y} r={r} color={ink} style="stroke" strokeWidth={3} />
-      <Circle cx={x - r * 0.31} cy={y - r * 0.3} r={r * 0.24} color={cream} />
-    </>
-  );
-}
-
-export function Bubble({ flight, ids, clock }: {
-  flight: SharedValue<number>; ids: number[]; clock: SharedValue<number>;
-}) {
-  const heart = ids.includes(0);
-  const grape = ids.includes(3);
-  const tints = ['#ff96b0', '#74adff', '#ffac88', '#c085ff', '#fff38a', '#a5ef79'];
-  const tint = tints[ids.find(id => id !== 0 && id !== 4) ?? (heart ? 0 : 4)];
-  const transform = useDerivedValue(() => {
-    const t = flight.value;
-    const p = bubblePoint(t);
-    const bob = Math.sin(clock.value * 8 * Math.PI);
-    return [
-      { translateX: p.x }, { translateY: p.y + bob * 5 },
-      { rotate: -0.16 + bob * 0.12 },
-      { scale: Math.min(1, t * 2.3) * (0.9 + 0.15 * Math.sin(t * Math.PI)) },
-    ];
-  });
-  const visible = useDerivedValue(() => flight.value > 0 ? 1 : 0);
-  const tail = useDerivedValue(() => [
-    { translateX: -23 }, { translateY: 47 },
-    { rotate: Math.sin(clock.value * 12 * Math.PI) * 0.21 },
-    { scale: Math.min(1, flight.value * 1.9) },
-  ]);
-  return (
-    <Group transform={transform} opacity={visible}>
-      {grape ? (
-        <Group transform={tail}>
-          <Pearl x={-5} y={0} r={11} color="#bd77ff" />
-          <Pearl x={16} y={8} r={8} color="#d697ff" />
-          <Pearl x={0} y={23} r={6} color="#ac64eb" />
-        </Group>
-      ) : <Pearl x={8} y={52} r={6} color={tint} />}
-      {heart ? (
-        <Group transform={[{ scale: 2.8 }]}><Heart /></Group>
-      ) : (
-        <Group>
-          <Circle cx={0} cy={0} r={39} color={tint + 'e6'} />
-          <Circle cx={0} cy={0} r={39} color={ink} style="stroke" strokeWidth={4.9} />
-          <Stroke d="M-28 -6 Q-24 -23 -8 -28" width={7} color={cream} />
-          <Circle cx={-29} cy={4} r={3.7} color={cream} />
-          <Stroke d="M13 29 Q25 24 29 14" width={5} color="#fff393" />
-        </Group>
-      )}
-    </Group>
-  );
-}
-
-export function Pop({ at, progress, ids }: {
-  at: SharedValue<Point>; progress: SharedValue<number>; ids: number[];
-}) {
-  const wave = useDerivedValue(() => [
-    { translateX: at.value.x }, { translateY: at.value.y + progress.value ** 2 * 28 },
-    { scale: 0.46 + progress.value * 0.75 },
-  ]);
-  const opacity = useDerivedValue(() => 1 - progress.value ** 2);
-  return (
-    <Group transform={wave} opacity={opacity}>
-      {Array.from({ length: 9 }, (_, i) => (
-        <Group key={i} transform={[{ rotate: i * Math.PI * 2 / 9 }, { translateY: i % 2 ? 40 : 52 }]}>
-          {i % 3 === 0 ? <Spark color={skin[ids[(i / 3) % ids.length]]} />
-            : <Circle cx={0} cy={0} r={i % 2 ? 4 : 6} color={i % 2 ? skin[ids[i % ids.length]] : cream} />}
-        </Group>
-      ))}
-    </Group>
-  );
-}
+import type { Recipe } from '../game/game';
+import { cream, ink, Spark } from './ink';
+import type { ToastMotion } from './motion';
+import { mouth, stage } from './stage';
 
 export function Reaction({ bite, color, chunky }: { bite: SharedValue<number>; color: string; chunky: boolean }) {
   const scatter = useDerivedValue(() => [
@@ -116,5 +41,46 @@ export function Reaction({ bite, color, chunky }: { bite: SharedValue<number>; c
         <Group transform={[{ translateX: 119 }, { translateY: 72 }]}><Spark /></Group>
       </Group>
     </>
+  );
+}
+
+type SugarProps = { motion: ToastMotion; recipe: Recipe };
+
+function Sprinkle({ i, motion: { confetti, side, streak }, recipe }: SugarProps & { i: number }) {
+  const direction = i % 2 === 0 ? -1 : 1;
+  const index = Math.floor(i / 2);
+  const color = [recipe.color, cream, '#ffd836', skin[recipe.ids[0]], '#ff7390', '#80e4e4'][index % 6];
+  const spin = useDerivedValue(() => {
+    const t = Math.max(0, Math.min(1, confetti.value * 1.15 - 0.018 * index));
+    const arc = Math.sin(Math.PI * t);
+    const dx = 86 + index % 3 * 13 + (24 + index % 2 * 10) * (1 - (1 - t) ** 3) + 12 * arc;
+    const dy = -83 + index * 21 - arc * (36 + (index + 1) % 3 * 9 + streak.value * 3) + t * t * 95;
+    return [
+      { translateX: stage.toast.x + direction * dx },
+      { translateY: stage.toast.y + dy },
+      { rotate: index * 2.32 + t * 6 * side.value },
+      { scale: Math.min(1, arc * 1.55) * (i % 5 === 0 ? 0.77 : 1) },
+    ];
+  });
+  return (
+    <Group transform={spin}>
+      {i % 5 === 0 ? <Spark color={color} /> : (
+        <>
+          <RoundedRect x={-7} y={-3.5} width={14} height={7} r={3.5} color={color} />
+          <RoundedRect x={-7} y={-3.5} width={14} height={7} r={3.5}
+            color={ink} style="stroke" strokeWidth={1.8} />
+        </>
+      )}
+    </Group>
+  );
+}
+
+export function Sprinkles(props: SugarProps) {
+  const { confetti } = props.motion;
+  const visible = useDerivedValue(() => confetti.value < 1 ? 1 : 0);
+  return (
+    <Group opacity={visible}>
+      {Array.from({ length: 16 }, (_, i) => <Sprinkle {...props} key={i} i={i} />)}
+    </Group>
   );
 }

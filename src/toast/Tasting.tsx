@@ -6,7 +6,7 @@ import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, w
 import { Jar } from '../ui/Art';
 import { GameCanvas } from '../ui/GameCanvas';
 import { Arrival } from '../ui/Motion';
-import { Bubble, Pop, Reaction } from './Effects';
+import { Reaction, Sprinkles } from './Effects';
 import { Spoon } from './Spoon';
 import { Character } from './Toast';
 import { fitStage, stage } from './stage';
@@ -14,17 +14,19 @@ import { useTasting, type TastingProps } from './useTasting';
 
 export type { ToastEffect, TastingProps } from './useTasting';
 
-const traitLabels = [
-  'Make the hearts beat', 'Roll the eyes', 'Curl the moustache',
-  'Pull a grape curl', 'Blow a bubble', 'Flap a leaf ear',
+const playLabels = ['Paint with jam', 'Wipe away a jam spot', 'Bounce with Toast'];
+const instructions = [
+  'Move a finger across Toast to spread jam.',
+  'Wipe the three jam spots with your finger.',
+  'Tap Toast to bounce or swipe sideways to dance.',
 ];
 
 export function Tasting(props: TastingProps) {
   return <Taste key={props.recipe.key + props.texture} {...props} />;
 }
 
-function ServedJar({ width, height, recipe, texture, jarStart }: Pick<TastingProps,
-  'width' | 'height' | 'recipe' | 'texture' | 'jarStart'>) {
+function ServedJar({ width, height, recipe, texture, jarStart, label }: Pick<TastingProps,
+  'width' | 'height' | 'recipe' | 'texture' | 'jarStart' | 'label'>) {
   const { scale, x, y } = fitStage(width, height);
   const size = stage.jar.size * scale;
   const top = y + stage.jar.y * scale;
@@ -65,54 +67,52 @@ function ServedJar({ width, height, recipe, texture, jarStart }: Pick<TastingPro
         position: 'absolute', bottom: -scale, left: scale * 6, width: scale * 117,
         height: scale * 15, borderRadius: 90 * scale, backgroundColor: '#9b463537',
       }, shade]} />
-      <Animated.View style={hop}><Jar recipe={recipe} texture={texture} size={size} /></Animated.View>
+      <Animated.View style={hop}><Jar recipe={recipe} texture={texture} size={size} label={label} /></Animated.View>
     </View>
   );
 }
 
 function Taste(props: TastingProps) {
-  const { width, height, recipe, texture, crowned } = props;
+  const { width, height, recipe, texture, crowned, mode = 0 } = props;
   const { scale, x, y } = fitStage(width, height);
-  const headroom = scale * 26;
-  const { face, displayFace, motion, gesture, spoon, flight, poppedAt, pop, activate } = useTasting(props);
+  const headroom = scale * 37;
+  const { face, motion, gesture, spoon, activate } = useTasting(props);
   const { toast } = stage;
   const chunky = texture === 'chunky';
   const actions = [
     { name: 'activate', label: 'Feed Toast' },
-    ...(face?.ids ?? []).map(id => ({ name: String(id), label: traitLabels[id] })),
-    ...(face?.ids.includes(4) ? [{ name: 'bubble', label: 'Pop the bubble' }] : []),
-    ...(crowned ? [{ name: 'crown', label: 'Shuffle faces' }] : []),
+    ...(face ? [{ name: 'play', label: playLabels[mode] }] : []),
+    ...(crowned ? [{ name: 'crown', label: 'Shuffle jam colours' }] : []),
   ];
   return (
     <GestureDetector gesture={gesture}>
       <View style={{ width, height }} accessible focusable accessibilityRole="button"
         accessibilityLabel={'Feed Toast ' + recipe.name}
-        accessibilityHint="Drag the spoon or tap Toast to offer a bite."
+        accessibilityHint={face ? instructions[mode] + ' Tap the spoon for another bite.'
+          : 'Drag the spoon or tap Toast to offer a bite.'}
         accessibilityActions={actions}
         onKeyDown={event => {
           const { key, repeat } = event.nativeEvent;
-          if (key !== 'Enter' && key !== ' ') return;
+          if (key !== 'Enter' && key !== ' ' && !(crowned && key === 'c')) return;
           event.preventDefault();
-          if (!repeat) activate('toast');
+          if (!repeat) activate(key === 'c' ? 'crown' : key === ' ' && face ? 'play' : 'toast');
         }}
         onAccessibilityTap={() => activate('toast')}
         onAccessibilityAction={event => {
           const name = event.nativeEvent.actionName;
           if (name === 'activate') activate('toast');
-          else if (name === 'bubble' || name === 'crown') activate(name);
-          else if (face?.ids.includes(Number(name))) activate(Number(name));
+          else if (name === 'play' || name === 'crown') activate(name);
         }}>
-        <ServedJar width={width} height={height} recipe={recipe} texture={texture} jarStart={props.jarStart} />
+        <ServedJar width={width} height={height} recipe={recipe} texture={texture} jarStart={props.jarStart} label={props.label} />
         <Arrival from={44} scale={0.84} style={{ width, height }}>
           <GameCanvas top={-headroom} width={width} height={height + headroom}>
             <Group transform={[{ translateX: x }, { translateY: y + headroom }, { scale }]}>
+              {face && <Sprinkles motion={motion} recipe={face} />}
               <Group transform={[{ translateX: toast.x }, { translateY: toast.y }]}>
-                <Character motion={motion} recipe={displayFace} crowned={crowned} />
+                <Character motion={motion} recipe={face} crowned={crowned} mode={mode} interactive />
               </Group>
               <Reaction bite={motion.bite} chunky={chunky} color={recipe.color} />
               <Spoon {...spoon} chunky={chunky} recipe={recipe} />
-              <Bubble flight={flight} ids={(face ?? recipe).ids} clock={motion.clock} />
-              <Pop at={poppedAt} progress={pop} ids={(face ?? recipe).ids} />
             </Group>
           </GameCanvas>
         </Arrival>

@@ -1,43 +1,17 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { recipes } from '../prototype/recipes.js';
-import { accents, bodyPoint, bubblePoint, curlAt, curls, fitStage, invitation, mouth, overToast, shuffleIndex, spoonStart, stage, targetAt } from '../src/toast/stage.ts';
-
-test('each tasting hint appears once, follows its recipe and clears on contact', () => {
-  for (const { ids } of recipes) {
-    assert.deepEqual(invitation(ids, -1), { id: -1, amount: 0 });
-    ids.forEach((id, i) => {
-      const moment = invitation(ids, i + 0.13);
-      assert.equal(moment.id, id);
-      assert.ok(moment.amount > 0.99);
-      assert.equal(invitation(ids, i + 0.28).amount, 0);
-      assert.ok(Math.abs(accents[id].x) + 28 < stage.width / 2);
-      assert.ok(stage.toast.y + accents[id].y > 28);
-    });
-    assert.deepEqual(invitation(ids, ids.length), { id: -1, amount: 0 });
-  }
-});
+import {
+  allSmears, bodyPoint, fitStage, mouth, nextBeat, onBread, overToast, paintStroke, shuffleIndex,
+  smears, spoonStart, stage, targetAt, wipe,
+} from '../src/toast/stage.ts';
 
 test('the spoon handle clears the lower edge on its first frame', () => {
   assert.ok(spoonStart.y > stage.spoon.y);
   assert.ok(spoonStart.y + 61 <= stage.height);
 });
 
-const hit = (x, y, ids = [], crown = false, bubble = 0) =>
-  targetAt({ x, y }, ids, crown, bubble, stage.spoon);
-
-test('the moving glint points at its own touch target on every face', () => {
-  for (const { ids, name } of recipes) {
-    for (const id of ids) {
-      const { x, y } = accents[id];
-      for (const rise of [0, 2.5, 5]) {
-        const bubble = ids.includes(4) ? 1 : 0;
-        assert.equal(hit(stage.toast.x + x, stage.toast.y + y - rise, ids, true, bubble),
-          id, name + ' fruit ' + id);
-      }
-    }
-  }
-});
+const hit = (x, y, crown = false) => targetAt({ x, y }, crown, stage.spoon);
 
 test('Toast, jar and spoon all allow a tap-only first bite', () => {
   assert.equal(hit(mouth.x, mouth.y), 'toast');
@@ -50,67 +24,85 @@ test('Toast, jar and spoon all allow a tap-only first bite', () => {
   assert.equal(overToast(stage.spoon), false);
 });
 
-test('every face retains independent, tappable features in all 41 combinations', () => {
-  for (const { ids, name } of recipes) {
-    for (const side of [-1, 1]) {
-      const points = [
-        [56, 14], [41, -23], [20, 9], [-24 * side, -80], [0, 27], [110, -39],
-      ];
-      for (const id of ids) {
-        const [x, y] = points[id];
-        const actual = hit(stage.toast.x + x * side, stage.toast.y + y, ids, true);
-        assert.equal(actual, id, name + ' fruit ' + id);
-      }
+test('touches follow the dancing bread but leave the spoon on the counter', () => {
+  for (const pose of [
+    { lift: 35, tilt: -0.19, stretch: 1.045 },
+    { lift: 0, tilt: 0.08, stretch: 0.88 },
+  ]) {
+    for (const spot of smears) {
+      const x = spot.x * (1.84 - pose.stretch * 0.84);
+      const y = (spot.y - stage.toast.pivot) * pose.stretch;
+      const p = {
+        x: stage.toast.x + x * Math.cos(pose.tilt) - y * Math.sin(pose.tilt),
+        y: stage.toast.y + stage.toast.pivot - pose.lift + x * Math.sin(pose.tilt) + y * Math.cos(pose.tilt),
+      };
+      const local = bodyPoint(p, pose);
+      const brush = onBread(local);
+      assert.ok(Math.hypot(brush.x - spot.x, brush.y - spot.y) < 1e-6);
+      assert.equal(targetAt(p, true, stage.spoon, local), 'toast');
     }
+    assert.equal(targetAt(stage.spoon, true, stage.spoon, bodyPoint(stage.spoon, pose)), 'spoon');
   }
 });
 
-test('pulling a grape selects the nearest curl on each side of the bunch', () => {
-  curls.forEach(({ x, y }, i) => {
-    const point = { x: stage.toast.x + x, y: stage.toast.y + y };
-    assert.equal(hit(point.x, point.y, [3]), 3);
-    assert.equal(curlAt(point), i);
-  });
-});
-
-test('touches follow Toast’s moving face but leave props on the counter', () => {
-  const pose = { lift: 22, tilt: -0.12, stretch: 1.055 };
-  const gaze = { x: -0.8, y: 0.3 };
-  const x = (56 + gaze.x * 8) * (1.84 - pose.stretch * 0.84);
-  const y = (14 + gaze.y * 6 - stage.toast.pivot) * pose.stretch;
-  const p = {
-    x: stage.toast.x + x * Math.cos(pose.tilt) - y * Math.sin(pose.tilt),
-    y: stage.toast.y + stage.toast.pivot - pose.lift + x * Math.sin(pose.tilt) + y * Math.cos(pose.tilt),
-  };
-  const target = point => targetAt(point, [0, 1, 4], true, 1, stage.spoon, bodyPoint(point, pose), gaze);
-  assert.equal(target(p), 0);
-  assert.equal(target(stage.spoon), 'spoon');
-  assert.equal(target(bubblePoint(1)), 'bubble');
-});
-
-test('a flying bubble can be popped over Toast and the uncovered lips still work', () => {
-  const ids = [0, 4];
-  for (const t of [0.2, 0.5, 0.85, 1]) {
-    const { x, y } = bubblePoint(t);
-    assert.equal(hit(x, y, ids, true, t), 'bubble');
-    assert.ok(x > 39 && y > 39);
+test('a single press leaves a dab, fast strokes fill the gaps and new strokes stay separate', () => {
+  const start = { x: -70, y: -60 };
+  const first = paintStroke([], start, start);
+  assert.deepEqual(first, [start]);
+  const end = { x: 65, y: 43 };
+  const line = paintStroke(first, start, end);
+  assert.ok(line.length >= 12);
+  for (let i = 1; i < line.length; i++) {
+    const p = line[i], q = line[i - 1];
+    assert.ok(Math.hypot(p.x - q.x, p.y - q.y) <= 20);
   }
-  assert.equal(hit(mouth.x, mouth.y, ids, true, 0), 4);
-  assert.equal(hit(mouth.x, mouth.y, ids, true, 1), 4);
+  assert.equal(first.length, 1);
+  const next = { x: -70, y: 60 };
+  const separate = paintStroke(line, next, next);
+  assert.equal(separate.length, line.length + 1);
+  assert.deepEqual(separate.at(-1), next);
+  assert.equal(paintStroke(separate, next, next), separate);
 });
 
-test('grape bubbles pop by touching the trailing pearls without covering the left pear ear', () => {
-  for (const t of [0.45, 0.7, 1]) {
-    const b = bubblePoint(t);
-    assert.equal(hit(b.x - 14, b.y + 61, [0, 3, 4], true, t), 'bubble');
-    assert.notEqual(hit(b.x - 14, b.y + 61, [0, 4], true, t), 'bubble');
+test('long scribbles have bounded memory and strokes stay on Toast', () => {
+  assert.deepEqual(onBread({ x: -9999, y: 5123 }), { x: -75, y: 77 });
+  assert.deepEqual(onBread({ x: 0, y: 0 }), { x: -75, y: -85 });
+  let points = [];
+  for (let i = 0; i < 500; i++) {
+    const y = (i * 13) % 160 - 83;
+    points = paintStroke(points, { x: -74, y }, { x: 74, y });
   }
-  assert.equal(hit(stage.toast.x - 110, stage.toast.y - 39, [3, 4, 5], true, 1), 5);
+  assert.ok(points.length > 100 && points.length <= 225);
 });
 
-test('the crown appears at completion and can shuffle to every other recipe', () => {
+test('a towel can clean three different spots, swipe across two at once or miss', () => {
+  let visible = allSmears;
+  for (const [i, spot] of smears.entries()) {
+    const next = wipe(visible, spot, spot);
+    assert.equal(visible ^ next, 1 << i);
+    assert.equal(wipe(next, spot, spot), next);
+    visible = next;
+  }
+  assert.equal(visible, 0);
+  assert.equal(wipe(allSmears, { x: -72, y: 14 }, { x: 72, y: 14 }), 4);
+  assert.equal(wipe(allSmears, { x: -66, y: -50 }, { x: 68, y: -35 }), allSmears);
+  for (const spot of smears) {
+    assert.equal(hit(spot.x + stage.toast.x, spot.y + stage.toast.y, true), 'toast');
+  }
+});
+
+test('tapping in rhythm raises the next jump, clamped at four, with a fresh start after a pause', () => {
+  assert.equal(nextBeat(-1, 0, 1), 1);
+  assert.equal(nextBeat(0, 420, 1), 2);
+  assert.equal(nextBeat(420, 841, 2), 3);
+  assert.equal(nextBeat(841, 1260, 3), 4);
+  assert.equal(nextBeat(1260, 1680, 4), 4);
+  assert.equal(nextBeat(1680, 2480, 4), 1);
+});
+
+test('a completed crown shuffles through every other jam colour', () => {
   assert.equal(hit(228, 51), 'outside');
-  assert.equal(hit(228, 51, [], true), 'crown');
+  assert.equal(hit(228, 51, true), 'crown');
   const total = recipes.length;
   for (let current = -1; current < total; current++) {
     const count = current === -1 ? total : total - 1;

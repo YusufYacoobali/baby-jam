@@ -11,29 +11,10 @@ export const mouth = { x: stage.toast.x, y: stage.toast.y + 27 };
 // the entire illustration onscreen as it springs out of the new jar.
 export const spoonStart = { x: stage.spoon.x, y: stage.spoon.y + 22 };
 
-// Position a tiny flash just beyond the feature it invites the player to try.
-// These are puppet-local coordinates, so a hint follows the breathing face.
-export const accents = [
-  { x: 78, y: 4 }, { x: 62, y: -51 }, { x: 31, y: 21 },
-  { x: -72, y: -114 }, { x: -25, y: 48 }, { x: 126, y: -76 },
-];
-
-export function invitation(ids: readonly number[], time: number) {
-  'worklet';
-  const part = Math.floor(time);
-  if (part < 0 || part >= ids.length) return { id: -1, amount: 0 };
-  const t = Math.min(1, (time - part) * 3.75);
-  const amount = t > 0 && t < 1 ? Math.sin(t * Math.PI) : 0;
-  return { id: ids[part], amount };
-}
-
 export type Point = { x: number; y: number };
-export type Target = 'outside' | 'spoon' | 'toast' | 'crown' | 'bubble' | number;
+export type Target = 'outside' | 'spoon' | 'toast' | 'crown' | 'play';
 export type Side = -1 | 1;
-
-export const curls = [
-  { x: -62, y: -92 }, { x: -28, y: -109 }, { x: 9, y: -98 }, { x: -24, y: -80 },
-];
+export type ToastMode = 0 | 1 | 2;
 
 // Invert the puppet's ankle pivot, hop and squash for touches during a landing.
 export function bodyPoint(p: Point, pose: { lift: number; tilt: number; stretch: number }) {
@@ -46,22 +27,6 @@ export function bodyPoint(p: Point, pose: { lift: number; tilt: number; stretch:
     x: stage.toast.x + (x * c + y * s) / (1.84 - pose.stretch * 0.84),
     y: stage.toast.y + stage.toast.pivot + (y * c - x * s) / pose.stretch,
   };
-}
-
-export function curlAt(p: Point) {
-  'worklet';
-  const x = p.x - stage.toast.x;
-  const y = p.y - stage.toast.y;
-  let closest = 0;
-  let distance = Infinity;
-  for (let i = 0; i < curls.length; i++) {
-    const d = (x - curls[i].x) ** 2 + (y - curls[i].y) ** 2;
-    if (d < distance) {
-      closest = i;
-      distance = d;
-    }
-  }
-  return closest;
 }
 
 export function fitStage(width: number, height: number) {
@@ -81,41 +46,11 @@ export function overToast({ x, y }: Point) {
     || (dx < 143 && dy > -7 && dy < 59) || (dx < 63 && dy > 96 && dy < 133);
 }
 
-export function bubblePoint(t: number) {
-  'worklet';
-  // A strand of breath pulls the bubble from the lips before it lifts off.
-  return {
-    x: mouth.x - 133 * (1 - (1 - t) ** 2),
-    y: mouth.y - 42 * t - 101 * t * t,
-  };
-}
-
-function near(p: Point, q: Point, radius: number) {
-  'worklet';
-  return (p.x - q.x) ** 2 + (p.y - q.y) ** 2 <= radius * radius;
-}
-
-// Fruit indices double as trait IDs. Hit regions extend beyond the artwork,
-// but adjacent traits still need separate targets on three-fruit faces.
-export function targetAt(p: Point, ids: number[], crowned: boolean, bubble: number, spoon: Point,
-  local: Point = p, gaze?: Point): Target {
+export function targetAt(p: Point, crowned: boolean, spoon: Point, local: Point = p): Target {
   'worklet';
   const dx = local.x - stage.toast.x;
   const dy = local.y - stage.toast.y;
-  if (bubble > 0.18) {
-    const b = bubblePoint(bubble);
-    if (near(p, b, 52)) return 'bubble';
-    if (ids.includes(3) && near(p, { x: b.x - 15, y: b.y + 54 }, 27)) return 'bubble';
-  }
   if (crowned && Math.abs(dx - 42) < 57 && dy < -93 && dy > -171) return 'crown';
-  if (ids.includes(3) && dy < -63 && dy > -148 && Math.abs(dx + 29) < 83) return 3;
-  if (ids.includes(5) && Math.abs(dx) > 81 && Math.abs(dx) < 163 && dy < 15 && dy > -91) return 5;
-  const x = Math.abs(dx - (gaze?.x ?? 0) * 8);
-  const y = dy - (gaze?.y ?? 0) * 6;
-  if (ids.includes(1) && x < 79 && y < -5 && y > -68) return 1;
-  if (ids.includes(0) && x > 37 && x < 87 && y > -7 && y < 51) return 0;
-  if (ids.includes(2) && x < 61 && y >= -12 && y < (ids.includes(4) ? 23 : 38)) return 2;
-  if (ids.includes(4) && x < 39 && y >= 0 && y < 64) return 4;
   if (overToast(local)) return 'toast';
   // The jar can feed Toast too. A tap on either prop sends the spoon flying.
   if (p.x < stage.jar.x + stage.jar.size && p.y >= stage.jar.y - 8) return 'spoon';
@@ -128,4 +63,64 @@ export function shuffleIndex(current: number, length: number, roll: number) {
   if (length <= 1) return 0;
   const candidate = Math.floor(roll * (current === -1 ? length : length - 1));
   return current === -1 || candidate < current ? candidate : candidate + 1;
+}
+
+// Patches attach to the bread. The inverse pose above keeps strokes under
+// the finger as Toast breathes, reaches and dances.
+export function onBread(local: Point): Point {
+  'worklet';
+  return {
+    x: Math.max(-75, Math.min(75, local.x - stage.toast.x)),
+    y: Math.max(-85, Math.min(77, local.y - stage.toast.y)),
+  };
+}
+
+// A brush is a round dab with a 23-point radius. Sample the complete
+// segment (even between widely spaced input frames) and skip covered
+// centres. The stored path stays bounded across long scribbling sessions.
+export function paintStroke(dabs: Point[], from: Point, to: Point) {
+  'worklet';
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  const count = Math.max(1, Math.ceil(Math.hypot(dx, dy) / 10));
+  let points = dabs;
+  for (let i = 1; i <= count && points.length < 225; i++) {
+    const x = from.x + dx * i / count;
+    const y = from.y + dy * i / count;
+    let fresh = true;
+    for (const dot of points) {
+      if ((dot.x - x) ** 2 + (dot.y - y) ** 2 < 81) {
+        fresh = false;
+        break;
+      }
+    }
+    if (fresh) {
+      if (points === dabs) points = dabs.slice();
+      points.push({ x, y });
+    }
+  }
+  return points;
+}
+
+export const smears = [{ x: -51, y: 23 }, { x: 47, y: 16 }, { x: 4, y: 56 }];
+export const allSmears = (1 << smears.length) - 1;
+
+// A towel clears a spot if it sweeps past it, even in a single quick move.
+export function wipe(mask: number, from: Point, to: Point) {
+  'worklet';
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  const d = dx * dx + dy * dy;
+  for (let i = 0; i < smears.length; i++) {
+    const x = smears[i].x - from.x;
+    const y = smears[i].y - from.y;
+    const t = d === 0 ? 0 : Math.max(0, Math.min(1, (x * dx + y * dy) / d));
+    if ((x - t * dx) ** 2 + (y - t * dy) ** 2 <= 32 * 32) mask &= ~(1 << i);
+  }
+  return mask;
+}
+
+export function nextBeat(last: number, now: number, count: number) {
+  'worklet';
+  return last >= 0 && now - last < 800 ? Math.min(4, count + 1) : 1;
 }
