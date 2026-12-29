@@ -1,24 +1,158 @@
-import { useAudioPlayer } from 'expo-audio';
+import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-audio';
 import * as Haptics from 'expo-haptics';
+import { useCallback, useEffect, useRef } from 'react';
+import { AppState, Platform } from 'react-native';
 
-export function useFeedback(sound: boolean) {
-  const pick = useAudioPlayer(require('../../assets/audio/pick.wav'));
-  const squish = useAudioPlayer(require('../../assets/audio/squish.wav'));
-  const splat = useAudioPlayer(require('../../assets/audio/splat.wav'));
-  const jar = useAudioPlayer(require('../../assets/audio/jar.wav'));
+const clips = {
+  pick: require('../../assets/audio/pick.wav'),
+  squish: require('../../assets/audio/squish.wav'),
+  splat: require('../../assets/audio/splat.wav'),
+  jar: require('../../assets/audio/jar.wav'),
+  lift: require('../../assets/audio/lift.wav'),
+  burst: require('../../assets/audio/burst.wav'),
+  boing: require('../../assets/audio/boing.wav'),
+  pop: require('../../assets/audio/pop.wav'),
+  pop2: require('../../assets/audio/pop.wav'),
+  lid: require('../../assets/audio/lid.wav'),
+  pour: require('../../assets/audio/pour.wav'),
+  crunch: require('../../assets/audio/crunch.wav'),
+  slurp: require('../../assets/audio/slurp.wav'),
+};
 
-  return (kind: 'pick' | 'mash' | 'jar', hit = 0) => {
-    const effect = kind === 'jar'
-      ? Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
-      : kind === 'mash'
-        ? Haptics.impactAsync(hit % 3 ? Haptics.ImpactFeedbackStyle.Light : Haptics.ImpactFeedbackStyle.Medium)
-        : Haptics.selectionAsync();
+type Clip = keyof typeof clips;
+type Cue = Clip | 'squeeze' | 'swirl' | 'heartbeat' | 'bubble' | 'shuffle' | 'snap'
+  | 'return' | 'bonk' | 'empty' | 'full' | 'land' | 'start' | 'mute' | 'unmute' | 'cancel';
+export type Feedback = (kind: Cue, id?: number) => void;
+
+type Voice = { player: AudioPlayer; version: number };
+type Bank = Map<Clip, Voice>;
+function hush(bank: Bank, name?: Clip) {
+  for (const [key, voice] of bank) {
+    if (name && key !== name) continue;
+    voice.version++;
+    voice.player.pause();
+  }
+}
+
+function pulse(kind: Cue) {
+  if (Platform.OS === 'web') return;
+  if (kind === 'lid' || kind === 'burst') {
+    const effect = Platform.OS === 'android'
+      ? Haptics.performAndroidHapticsAsync(kind === 'lid' ? Haptics.AndroidHaptics.Confirm : Haptics.AndroidHaptics.Gesture_End)
+      : Haptics.impactAsync(kind === 'lid' ? Haptics.ImpactFeedbackStyle.Rigid : Haptics.ImpactFeedbackStyle.Soft);
     void effect.catch(() => {});
-    if (!sound) return;
-    const player = kind === 'jar' ? jar : kind === 'pick' ? pick : hit % 2 ? squish : splat;
-    if (!player.isLoaded) return;
-    player.volume = 0.72;
-    player.playbackRate = kind === 'mash' ? 0.95 + (hit % 5) * 0.09 : 1;
-    void player.seekTo(0).then(() => player.play()).catch(() => {});
-  };
+  } else if (kind === 'pick' || kind === 'return' || kind === 'shuffle') {
+    const effect = Platform.OS === 'android'
+      ? Haptics.performAndroidHapticsAsync(Haptics.AndroidHaptics.Clock_Tick)
+      : Haptics.selectionAsync();
+    void effect.catch(() => {});
+  }
+}
+
+// Two voices let a grape zip or a swirl produce overlapping little pops.
+// Each restart invalidates an earlier seek, including those pending at mute.
+export function useFeedback(enabled: boolean): Feedback {
+  const bank = useRef<Bank>(new Map());
+  const count = useRef(0);
+  const lastPop = useRef(0);
+  const sound = useRef(enabled);
+  const active = useRef(true);
+
+  useEffect(() => {
+    const voices = bank.current;
+    void setAudioModeAsync({
+      playsInSilentMode: false,
+      interruptionMode: 'mixWithOthers',
+      shouldPlayInBackground: false,
+    }).catch(() => {});
+    for (const [name, source] of Object.entries(clips)) {
+      const player = createAudioPlayer(source, {
+        updateInterval: 1000, keepAudioSessionActive: true, allowsExternalPlayback: false,
+      });
+      player.shouldCorrectPitch = false;
+      voices.set(name as Clip, { player, version: 0 });
+    }
+    const subscription = AppState.addEventListener('change', state => {
+      active.current = state === 'active';
+      if (!active.current) hush(voices);
+    });
+    return () => {
+      subscription.remove();
+      hush(voices);
+      for (const { player } of voices.values()) player.remove();
+      voices.clear();
+    };
+  }, []);
+
+  useEffect(() => {
+    sound.current = enabled;
+    if (!enabled) hush(bank.current);
+  }, [enabled]);
+
+  return useCallback((kind: Cue, id = 0) => {
+    if (kind === 'cancel') {
+      hush(bank.current, 'pour');
+      return;
+    }
+    if (!active.current) return;
+    pulse(kind);
+    if (kind === 'mute') {
+      sound.current = false;
+      hush(bank.current);
+      return;
+    }
+    if (kind === 'unmute') sound.current = true;
+    if (!sound.current) return;
+    const play = (name: Clip, pitch = 1, volume = 0.62) => {
+      const voice = bank.current.get(name);
+      if (!voice?.player.isLoaded) return;
+      const { player } = voice;
+      const ticket = ++voice.version;
+      player.volume = volume;
+      player.playbackRate = pitch;
+      if (player.currentTime === 0) {
+        player.play();
+        return;
+      }
+      void player.seekTo(0).then(() => {
+        if (ticket === voice.version && sound.current && active.current) player.play();
+      }).catch(() => {});
+    };
+    const now = Date.now();
+    const note = [1, 1.17, 0.86, 1.28, 1.42, 0.95][id] ?? 1;
+    switch (kind) {
+      case 'pick': return play('pick', note, 0.48);
+      case 'unmute': return play('pick', 1.18, 0.50);
+      case 'return': return play('pick', 0.75, 0.44);
+      case 'lift': return play('lift', note, 0.52);
+      case 'start': return play('lift', 1.12);
+      case 'land': return play('pop2', 1.14 * note, 0.48);
+      case 'bonk': return play('boing', note * 1.3, 0.27);
+      case 'full':
+      case 'empty': return play('boing', 0.82, 0.35);
+      case 'squeeze': return play(id === 4 ? 'lift' : 'squish', note, 0.31);
+      case 'burst': return play(id === 5 ? 'crunch' : id === 0 || id === 3 ? 'burst' : 'splat', note, 0.73);
+      case 'swirl': return play('squish', 0.79 + note * 0.12, 0.18);
+      case 'snap':
+        hush(bank.current, 'pour');
+        return play('pop', 0.86, 0.45);
+      case 'lid':
+        hush(bank.current, 'pour');
+        return play('lid', 1, 0.86);
+      case 'jar':
+      case 'shuffle': return play('jar', 1.12, 0.94);
+      case 'heartbeat': return play('pick', 0.7, 0.53);
+      case 'bubble': return play('lift', 0.85, 0.7);
+      case 'boing': return play('boing', note, 0.36);
+      case 'pop':
+        if (now - lastPop.current < 48) return;
+        lastPop.current = now;
+        count.current = (count.current + 1) % 6;
+        return play(count.current % 2 ? 'pop' : 'pop2', 0.9 + count.current * 0.13, 0.36);
+      case 'pour': return play('pour', id ? 1.17 : 1, 0.74);
+      case 'crunch': return play('crunch', 1.12, 0.69);
+      case 'slurp': return play('slurp', 1.17, 0.76);
+      default: return play(kind);
+    }
+  }, []);
 }
