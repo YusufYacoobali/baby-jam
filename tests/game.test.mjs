@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { canPour, fruits, initialGame, nextMystery, play, readSave, recipes } from '../src/game/game.ts';
+import { canPour, fruits, initialGame, nextMystery, play, readSave, recipes, saveKey, shelfKey } from '../src/game/game.ts';
 
 const fresh = () => initialGame(readSave(null));
 const select = (game, ...ids) => ids.reduce((s, id) => play(s, { type: 'fruit', id }), game);
@@ -66,6 +66,48 @@ test('storage round trips, preserves leading zeroes and ignores invalid counts a
   assert.deepEqual(readSave(JSON.stringify(save)), save);
   assert.equal(send(initialGame(save), 'sound').save.sound, true);
   assert.throws(() => readSave('{'), SyntaxError);
+  for (const broken of ['[]', 'null', 'false', '0', '{"jars":null}', '{"jars":[]}']) {
+    assert.throws(() => readSave(broken), TypeError);
+  }
+  assert.equal(saveKey, 'baby-jam.v1');
+  assert.equal(saveKey, shelfKey('orchard'));
+  assert.notEqual(saveKey, shelfKey('tropical'));
+});
+
+test('mix again reuses the fruit and offers a new ingredient without auto-adding it', () => {
+  const original = cook(fresh(), [4, 0]);
+  let stand = send(original, 'remix');
+  assert.deepEqual(stand.selected, [0, 4]);
+  assert.equal(stand.hint.name, 'Disco Punch');
+  assert.equal(stand.save, original.save);
+  assert.equal(send(stand, 'start').recipe.name, 'Pink Lemonade');
+  assert.equal(send(select(stand, 3), 'start').recipe.name, 'Disco Punch');
+  assert.equal(select(stand, 1).hint, undefined);
+  const triple = cook(send(original, 'back'), [0, 3, 4]);
+  stand = send(triple, 'remix');
+  assert.deepEqual(stand.selected, [0, 3, 4]);
+  assert.equal(stand.hint, undefined);
+  assert.equal(send(stand, 'remix'), stand);
+  const replay = play(send(stand, 'shelf'), { type: 'taste', key: '04' });
+  assert.notEqual(send(replay, 'remix').hint?.name, 'Disco Punch');
+});
+
+test('crown faces require the full shelf and only change Toast, never the jar', () => {
+  const shuffle = { type: 'shuffle', key: '04' };
+  const before = cook(fresh(), [0, 4]);
+  assert.equal(play(before, shuffle), before);
+  const jars = Object.fromEntries(recipes.map(r => [r.key, 1]));
+  const game = initialGame(readSave(JSON.stringify({ jars })));
+  const shuffled = play(game, shuffle);
+  assert.equal(shuffled.face.name, 'Pink Lemonade');
+  assert.equal(play(shuffled, { type: 'shuffle', key: '61' }), shuffled);
+  const replay = play(send(shuffled, 'shelf'), { type: 'taste', key: '5' });
+  assert.equal(replay.recipe.name, 'Pear Dew');
+  assert.equal(replay.face.name, 'Pink Lemonade');
+  const bite = send(replay, 'bite');
+  assert.equal(bite.face.name, 'Pear Dew');
+  assert.equal(bite.save, game.save);
+  assert.equal(send(play(bite, shuffle), 'back').face.name, 'Pink Lemonade');
 });
 
 function cook(game, ids, silky = false) {

@@ -2,28 +2,35 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useFonts } from 'expo-font';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect, useReducer, useState } from 'react';
-import { Image, StyleSheet, View } from 'react-native';
+import { AppState, Image, StyleSheet, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { initialWindowMetrics, SafeAreaProvider } from 'react-native-safe-area-context';
 import { initialGame, play, readSave, saveKey, type Save } from './src/game/game';
+import { createShelfWriter } from './src/game/persistence';
 import { Kitchen } from './src/ui/Kitchen';
 
 void SplashScreen.preventAutoHideAsync().catch(() => {});
 
 function Session({ initial }: { initial: Save | null }) {
-  const [game, dispatch] = useReducer(play, initial ?? readSave(null), initialGame);
+  const [game, dispatch] = useReducer(play, initial, save => initialGame(save ?? readSave(null)));
   const [offline, setOffline] = useState(initial === null);
+  const [writer] = useState(() => createShelfWriter(
+    data => AsyncStorage.setItem(saveKey, data), setOffline,
+  ));
 
   useEffect(() => {
     // Never overwrite a save that couldn't be read. Still allow a session in memory.
     if (!initial || initial === game.save) return;
-    let current = true;
-    AsyncStorage.setItem(saveKey, JSON.stringify(game.save)).then(
-      () => { if (current) setOffline(false); },
-      () => { if (current) setOffline(true); },
-    );
-    return () => { current = false; };
-  }, [game.save, initial]);
+    void writer.save(game.save);
+  }, [game.save, initial, writer]);
+
+  useEffect(() => {
+    if (!initial) return;
+    const subscription = AppState.addEventListener('change', state => {
+      if (state === 'active') void writer.retry();
+    });
+    return () => subscription.remove();
+  }, [initial, writer]);
 
   return <Kitchen game={game} dispatch={dispatch} offline={offline} />;
 }

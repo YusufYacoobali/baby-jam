@@ -56,7 +56,7 @@ export function readSave(raw: string | null): Save {
   const order = new Set<string>();
   if (Array.isArray(data?.recent)) {
     for (const key of data.recent) {
-      if (typeof key === 'string' && Object.hasOwn(jars, key)) order.add(key);
+      if (typeof key === 'string' && Object.prototype.hasOwnProperty.call(jars, key)) order.add(key);
     }
   }
   for (const { key } of recipes) if (jars[key]) order.add(key);
