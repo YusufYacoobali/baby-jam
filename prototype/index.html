@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#83e7d2">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="description" content="Pick your favourite fruits, mash them into jam and collect 41 little jars in Baby Jam.">
+<link rel="icon" href="./art/icon.svg">
+<link rel="preload" as="image" href="./art/baby.webp">
+<link rel="preload" as="image" href="./art/kitchen.webp">
+<link rel="preload" as="font" href="./art/nunito.woff" type="font/woff" crossorigin>
+<link rel="stylesheet" href="./style.css">
+<title>Baby Jam</title>
+</head>
+<body>
+<main id="game" data-view="pick">
+  <div class="farm" aria-hidden="true"></div>
+  <div class="cloth" aria-hidden="true"></div>
+  <div class="sunshine" aria-hidden="true"></div>
+  <div class="decor" aria-hidden="true"></div>
+  <div class="playarea">
+    <nav aria-label="Game controls">
+      <button class="cream round" id="sound" aria-label="Sound" aria-pressed="true">
+        <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.3" aria-hidden="true">
+          <path d="M4 12Q2 12 2 14V18Q2 20 4 20H7L14 26Q17 28 17 24V8Q17 4 14 6L7 12Z" fill="currentColor" stroke-width="1.6"/>
+          <path class="loud" d="M21 11Q25 16 21 21M25 6Q33 16 25 26"/>
+          <path class="quiet" d="M22 12L30 20M30 12L22 20"/>
+        </svg>
+      </button>
+      <button id="collection" class="cream"><i id="miniJar"></i><span id="total">0 / 41</span></button>
+      <button id="close" class="cream round" aria-label="Back to fruit selection" hidden>
+        <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="5" aria-hidden="true"><path d="M8 8L24 24M8 24L24 8"/></svg>
+      </button>
+    </nav>
+    <section id="pick" class="screen" aria-label="Fruit stand">
+      <h1><img class="logo" src="./art/baby.webp" alt="Baby Jam"></h1>
+      <h2 class="prompt outline">Pick up to 3 fruits!</h2>
+      <div id="choices" role="group" aria-label="Pick one, two or three fruits"></div>
+      <div id="counter">
+        <div class="napkin"></div>
+        <div id="mix">
+          <div class="bowl"></div>
+          <div id="selected" aria-live="polite"></div>
+          <div class="bowl front"></div>
+          <span class="s1"></span><span class="s2"></span>
+        </div>
+        <button class="cream round" id="dice" aria-label="Pick a surprise mix" title="Surprise mix">
+          <svg viewBox="0 0 40 40" aria-hidden="true">
+            <g transform="rotate(15 20 20)">
+              <rect x="4" y="6" width="32" height="32" rx="8" fill="#985170" stroke="#361e24" stroke-width="3"/>
+              <rect x="4" y="3" width="32" height="32" rx="8" fill="#ff6691" stroke="#361e24" stroke-width="3"/>
+              <path d="M7 14Q6 5 15 6H28" stroke="#ffaaa1" stroke-width="2.7" fill="none" stroke-linecap="round"/>
+              <g fill="white"><circle cx="12.5" cy="12" r="3.2"/><circle cx="27.5" cy="12" r="3.2"/><circle cx="20" cy="19" r="3.2"/><circle cx="12.5" cy="26" r="3.2"/><circle cx="27.5" cy="26" r="3.2"/></g>
+            </g>
+          </svg>
+        </button>
+      </div>
+      <button id="start" class="primary"><span>Mash it!</span></button>
+    </section>
+    <section id="mash" class="screen" aria-labelledby="mashTitle" hidden>
+      <h2 class="headline" id="mashTitle">Mash it!</h2>
+      <p class="outline" id="mashText">Tap or rub inside the bowl</p>
+      <div class="crush">
+        <canvas id="pan" width="1000" height="1000" tabindex="0" role="button" aria-label="Squish fruit. Press, tap, rub or use the space bar."></canvas>
+        <div id="impact" aria-hidden="true"></div>
+        <div class="tapCue" aria-hidden="true">
+          <svg viewBox="0 0 84 88"><g stroke-linejoin="round" stroke-linecap="round">
+            <path d="M13 43Q5 31 15 29Q21 27 26 36L31 42V12Q32 1 41 5Q46 7 46 14V32Q51 24 58 33Q65 29 70 38Q79 36 79 48L78 61Q76 70 68 75L65 81H36L34 74Q20 61 13 43" fill="#fffef7" stroke="#924d37" stroke-width="5"/>
+            <path d="M46 31V39M58 32V41M70 38V46" fill="none" stroke="#924d37" stroke-width="4"/>
+            <path d="M39 74H64Q74 66 74 57" stroke="#ffdfbf" stroke-width="5" fill="none"/>
+          </g></svg>
+        </div>
+      </div>
+      <div class="meter" role="progressbar" aria-label="Jam mashed" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+        <div class="track"><div id="juice"></div></div>
+        <span id="percent">0%</span>
+      </div>
+      <div id="formula" class="formula"></div><button class="primary" id="bottle" hidden><span>Jar it!</span></button>
+    </section>
+    <section id="prize" class="screen" aria-labelledby="jamName" hidden>
+      <div class="rosette"><span id="award">New flavour!</span></div>
+      <h2 class="headline" id="jamName"></h2>
+      <div id="prizeArt"></div>
+      <div id="ingredients" class="formula"></div>
+      <button class="primary" id="collect"><span>Collect jar</span></button>
+    </section>
+    <section id="shelf" class="screen" aria-labelledby="shelfTitle" hidden>
+      <h2 class="headline" id="shelfTitle">My jams</h2>
+      <p id="stat" class="outline"></p>
+      <div id="filters" role="group" aria-label="Show recipes with different numbers of fruits"></div>
+      <div class="cabinet">
+        <div id="jars" tabindex="0" aria-label="Jam shelf"></div>
+      </div>
+      <p id="shelfHint">Tap a mystery jar for a recipe hint</p>
+      <button class="primary" id="more"><span>Make more</span></button>
+    </section>
+  </div>
+  <div id="effects" aria-hidden="true"></div>
+  <p id="toast" role="status"></p>
+  <dialog id="detail" aria-labelledby="recipeTitle">
+    <div class="detailBody">
+      <button class="cream round" id="dismiss" aria-label="Close details">
+        <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="5" aria-hidden="true"><path d="M8 8L24 24M8 24L24 8"/></svg>
+      </button>
+      <div id="preview"></div>
+      <h2 id="recipeTitle"></h2>
+      <p id="recipeInfo"></p>
+      <div id="recipeMix" class="formula"></div>
+      <button id="remake" class="primary"><span>Try this mix</span></button>
+    </div>
+  </dialog>
+</main>
+<script type="module" src="./game.js"></script>
+</body>
+</html>

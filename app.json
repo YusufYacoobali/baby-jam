@@ -1,0 +1,36 @@
+{
+  "expo": {
+    "name": "Baby Jam",
+    "slug": "baby-jam",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "scheme": "babyjam",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.yacoobali.babyjam"
+    },
+    "android": {
+      "package": "com.yacoobali.babyjam",
+      "adaptiveIcon": {
+        "backgroundColor": "#91EADA",
+        "foregroundImage": "./assets/berry.png"
+      },
+      "blockedPermissions": ["android.permission.RECORD_AUDIO"]
+    },
+    "plugins": [
+      ["expo-splash-screen", {
+        "backgroundColor": "#91EADA",
+        "image": "./assets/berry.png",
+        "imageWidth": 204
+      }],
+      ["expo-audio", {
+        "microphonePermission": false,
+        "recordAudioAndroid": false,
+        "enableBackgroundRecording": false,
+        "enableBackgroundPlayback": false
+      }]
+    ]
+  }
+}
