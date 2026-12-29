@@ -79,15 +79,26 @@ def play(page, full, snapshots):
         # Each fruit takes three taps. The first press came from the stand.
         for _ in range(3 * len(key) - 1):
             page.keyboard.press('Space')
-        expect(control('Pop jam pieces')).to_be_visible()
+        # A still press kneads the bowl without clearing the final chunky pieces.
+        target = control('Pop jam pieces')
+        expect(target).to_be_visible()
+        box = target.bounding_box()
+        page.mouse.move(box['x'] + box['width'] / 2, box['y'] + box['height'] / 2)
+        page.mouse.down()
+        try:
+            expect(control('Pour jam')).to_be_visible(timeout=65000)
+        finally:
+            page.mouse.up()
         if batch == 2:
             control('Pop jam pieces').focus()
-            for _ in range(14):
+            for _ in range(32):
                 if control('Pop bubbles').count():
                     break
                 page.keyboard.press('Enter')
             expect(control('Pop bubbles')).to_be_visible()
         press('Pour jam')
+        expect(control('Taste jam')).to_be_visible(timeout=45000)
+        press('Taste jam')
         expect(page.get_by_text(name, exact=True)).to_be_visible()
         press('Feed Toast ' + name)
         jars[key] = jars.get(key, 0) + 1

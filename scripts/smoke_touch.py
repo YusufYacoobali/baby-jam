@@ -116,7 +116,26 @@ def play(page, origin, snapshots):
     drag(mash(380, 245), mash(523, 286))
     see('Pop jam pieces')
     assert count('splat') == 1
-    print('PASS  The first hold survives the zoom, and rubbing the lemon unlocks the jar')
+    print('PASS  The first hold survives the zoom, and rubbing the lemon starts mashing')
+
+    def step(n, ms=250):
+        for _ in range(n):
+            page.clock.fast_forward(ms)
+
+    # Waiting on an untouched bowl cannot make jam. Simulate a continuous
+    # hold in foreground-size steps, keeping most frames for real gestures.
+    step(12)
+    touch('Start', mash(320, 320))
+    step(60)
+    photo('03-middle')
+    step(52)
+    assert not page.get_by_label('Pour jam', exact=True).count()
+    step(12)
+    touch('End')
+    advance(200)
+    see('Pour jam')
+    photo('04-chunky')
+    print('PASS  Only active mashing counts, with a chunky choice after 30 seconds')
 
     # Sweep through the pieces until the silky bubble target appears.
     touch('Start', mash(455, 320))
@@ -129,20 +148,45 @@ def play(page, origin, snapshots):
     touch('End')
     advance(420)
     see('Pop bubbles')
-    photo('03-silky')
-    jar = point('Pour jam')
-    press(jar, 620)
-    advance(1500)
+    photo('05-silky')
+    press(point('Pour jam'))
+    step(20)
+    stream = point('Pause pouring', .46, .18)
+    touch('Start', stream)
+    touch('Move', (stream[0] + 70, stream[1] + 62))
+    advance(400)
+    photo('06-sway')
+    touch('End')
+    advance(800)
+    see('Resume pouring')
+    step(8, 3000)
     assert not collection(), 'Lifting after a hold should pause the pour'
-    see('Pour jam')
-    photo('04-snap')
-    press(jar)
-    press(jar)
-    advance(1650)
+    photo('07-snap')
+    press(point('Resume pouring', .5, .72))
+    step(28)
+    see('Pause pouring')
+    photo('08-pour')
+    step(24)
+    assert not collection(), 'The jar must stay open until 20 seconds of flow'
+    step(16)
+    advance(700)
+    see('Taste jam')
+    photo('09-label')
+    assert collection() == {'04': 1}, 'The jar should already be saved'
+    press(point('Rainbow sticker'))
+    press(point('Name your jam'))
+    see('Jar name')
+    page.get_by_label('Jar name', exact=True).fill('Berry Sky')
+    press(point('Done naming'))
+    advance(500)
+    photo('10-rainbow')
+    press(point('Taste jam'))
+    advance(1000)
     stage = see('Feed Toast Pink Lemonade')
     assert collection() == {'04': 1} and count('lid') == 1
     assert page.evaluate("JSON.parse(localStorage.getItem('baby-jam.v1')).textures['04']") == 'silky'
-    print('PASS  Swirl, pause, resume and double tap give one silky jar and one lid click')
+    assert page.evaluate("JSON.parse(localStorage.getItem('baby-jam.v1')).labels['04']") == {'name': 'Berry Sky', 'sticker': 3}
+    print('PASS  Swirl, slow pour, pause, resume and add a label to one silky jar')
 
     scale = min(stage['width'] / 360, stage['height'] / 440)
 
@@ -150,32 +194,60 @@ def play(page, origin, snapshots):
         return (stage['x'] + stage['width'] / 2 + (x - 180) * scale,
                 stage['y'] + stage['height'] / 2 + (y - 220) * scale)
 
+    photo('11-toast')
     drag(taste(270, 385), taste(265, 238))
     advance(1900)
     assert count('slurp') == 1 and count('crunch') == 0
-    photo('05-heart')
+    photo('12-bite')
+    brushes = count('pick')
+    drag(taste(132, 123), taste(249, 218), lift=False)
+    advance(150)
+    photo('13-paint')
+    touch('End')
+    advance(300)
+    assert count('pick') > brushes
+    press(point('Tidy up'))
+    advance(460)
+    photo('14-sticky')
     pops = count('pop')
-    press(taste(55, 58))
-    advance(480)
-    assert count('pop') == pops + 1
+    touch('Start', taste(137, 197))
+    advance(136)
+    photo('15-tidy')
+    touch('End')
+    advance(120)
+    assert count('pop') > pops
+    press(taste(235, 190))
+    press(taste(192, 230))
+    advance(800)
+    press(point('Bounce'))
+    advance(700)
+    boings = count('boing')
+    press(taste(188, 201))
+    assert count('boing') == boings + 1
+    photo('16-bounce')
     press(point('My jams, 1 of 41'))
     advance(420)
-    see('Taste Pink Lemonade, silky, 1 jar')
+    see('Taste Berry Sky, Pink Lemonade, silky, 1 jar')
+    photo('17-shelf')
     press(point('Back to Toast'))
     advance(540)
     see('Feed Toast Pink Lemonade')
-    # The resumed pucker should blow another bubble instead of eating again.
-    lifts = count('lift')
+    # Returning to an active toy should not trigger another bite.
     press(taste(188, 201))
-    advance(1250)
-    assert count('lift') == lifts + 1 and count('slurp') == 1
+    advance(460)
+    assert count('boing') == boings + 2 and count('slurp') == 1
+    press(point('Edit jar label'))
+    advance(450)
+    press(point('Bunny sticker'))
+    press(point('Taste jam'))
+    advance(500)
     assert collection() == {'04': 1}
-    photo('06-resumed')
+    assert page.evaluate("JSON.parse(localStorage.getItem('baby-jam.v1')).labels['04'].sticker") == 4
     press(point('Mix Pink Lemonade again'))
     advance(420)
     see('Mash these fruits. Try grape.')
     assert not errors, errors
-    print('PASS  Spoon drag, pop, pantry round trip, lemon lips and remix')
+    print('PASS  Spoon drag, jam painting, wiping, bouncing, pantry round trip, editing and remix')
 
 
 def main():

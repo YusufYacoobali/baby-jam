@@ -187,6 +187,16 @@ def exercise(page, origin, drag, inspect):
             inspect('mashing')
         page.keyboard.press('Space')
         page.keyboard.press('Space')
+        # A still press kneads the bowl without clearing the final chunky pieces.
+        target = button('Pop jam pieces')
+        expect(target).to_be_visible()
+        box = target.bounding_box()
+        page.mouse.move(box['x'] + box['width'] / 2, box['y'] + box['height'] / 2)
+        page.mouse.down()
+        try:
+            expect(button('Pour jam')).to_be_visible(timeout=65000)
+        finally:
+            page.mouse.up()
         key('Pour jam')
 
     page.goto(origin)
@@ -227,6 +237,7 @@ def exercise(page, origin, drag, inspect):
     enabled(False)
     quiet()
     before = plays()
+    key('Taste jam')
     key('Feed Toast Peach Puff')
     shelf(1)
     saved = json.loads(raw())
@@ -281,6 +292,7 @@ def exercise(page, origin, drag, inspect):
     expect(warning).to_have_attribute('aria-live', 'polite')
     inspect('write-error')
     pour_peach()
+    key('Taste jam')
     key('Feed Toast Peach Puff')
     shelf(1)
     assert raw() == original
@@ -334,6 +346,7 @@ def exercise(page, origin, drag, inspect):
     sound.tap()
     button('Peach').tap()
     pour_peach()
+    key('Taste jam')
     key('Feed Toast Peach Puff')
     shelf(1)
     assert raw() == broken and not page.evaluate('audit.writes.length')

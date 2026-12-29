@@ -1,14 +1,14 @@
 <p align="center"><img src="prototype/art/baby.webp" alt="Baby Jam" width="290" /></p>
 
-Pick a strawberry and a lemon. Squish them, swirl them into Pink Lemonade and offer Toast a spoonful. Pop the heart bubble, then add a grape to see what happens.
+Squish a strawberry and a lemon into Pink Lemonade. Bend the stream as you pour, give your jar a name, then offer Toast a spoonful and use a finger to paint with jam.
 
-![The fruit stand, a strawberry and lemon in the bowl, silky pink jam and Toast with heart cheeks](docs/kitchen.jpg)
+![Mashing fruit, pouring jam, labelling a jar and playing with Toast](docs/kitchen.jpg)
 
-Baby Jam is a portrait cooking game for iPhone and Android. It opens straight into the kitchen. All six fruits, 41 flavours, Toast's reactions and the lid crown are available through play. There's no timer, sign-in, advertising, tracking or purchase flow.
+Baby Jam is a portrait cooking game for iPhone and Android. It opens straight into the kitchen. All six fruits, 41 flavours, three ways to play with Toast and the lid crown are available through play. There's no time limit, sign-in, advertising, tracking or purchase flow.
 
 ## Play on a phone
 
-Use **Node 24** and npm. Unzip the source and run these commands in the `baby-jam` folder, next to `package.json`.
+Use **Node 24** and npm. Run these commands in the `baby-jam` folder, next to `package.json`. If you already have a Git checkout, switch to `main` and run `git pull --ff-only origin main` first.
 
 ```sh
 npm ci
@@ -38,21 +38,19 @@ The app ID is `com.yacoobali.babyjam` on both platforms. The optional profiles i
 
 - **Choose fruit.** Tap or drag up to three into the bowl. Tap a fruit's empty shelf spot to put it back. The sparkling jar gives a picture clue for a new combination.
 - **Squish.** Press a fruit in the bowl. Keep holding through the zoom, rub it, or tap a few times. Try sliding down the bunch of grapes.
-- **Make it your way.** Pour as soon as the jar wiggles for chunky jam. For silky jam, swipe through the remaining pieces and stir in circles. You can keep drawing spirals and popping bubbles.
-- **Pour.** Tap the jar to fill it, or hold and lift to snap the stream. Touch again to finish. The lid click saves one batch.
-- **Feed Toast.** Drag the spoon or tap Toast. Pick a new fruit to skip tasting. Tap the flavour name to put that mix back in the bowl. Look for a wiggling extra ingredient.
-- **Visit the pantry.** Tap the little jar shelf at the top right. Choose a stored jam to taste it again for free. One spot holds every batch of a flavour and shows the latest texture. At 41 flavours, tap the crown to shuffle faces.
+- **Mash for 30 seconds.** Once the whole fruit has burst, hold, rub or keep tapping. The golden ring fills as you mash and pauses when you stop. Each wave brings more pieces. Tap the jar when the arrow appears for chunky jam, or clear the last pieces for silky jam.
+- **Pour for 20 seconds.** Watch the jar fill up close. Bend the stream with a finger, tap the glass to pause or resume, or hold and lift to stop. The back arrow goes to your ready bowl. The lid closes once, saving the batch before decoration.
+- **Make a label.** Tap a picture, add a short name, or go straight to Taste. Use the pencil by the name on Toast’s table to change it later. Choosing the fruit picture and clearing the name restores the original label.
+- **Feed Toast.** Drag the spoon to Toast or tap for a bite. The bread takes on the jam’s colour. Try the three picture buttons above Toast in any order. Tap the spoon again for a fresh helping. Tap the name below to mix again, or choose a new fruit.
+- **Visit the pantry.** Tap the little jar shelf at the top right to taste any saved jam again. Each flavour has one shelf spot with its batch count, latest texture and shared label. At 41 flavours, tap the crown to shuffle Toast’s jam colour.
 
-| Fruit | Play with Toast |
+| Button | What happens after a bite |
 | --- | --- |
-| Strawberry | Tap the heart cheeks to make them beat. |
-| Blueberry | Lead the eyes in circles. |
-| Peach | Swipe the moustache into a curl. |
-| Grape | Pull a ringlet and let go. |
-| Lemon | Tap the lips to blow a bubble, then pop it. |
-| Pear | Flick either leaf ear. |
+| Brush | Draw glossy trails on Toast. Try covering the whole slice. |
+| Cloth | Wipe the three sticky spots. Toast hops when the last one is clean. |
+| Stars | Tap a beat to send Toast bouncing through sprinkles. Try a few quick taps. |
 
-The speaker switch mutes both the effects and the quiet kitchen ambience. There is no music. System Reduce Motion settings soften the animations. Sound preference, jar counts, recency and textures stay on the device. Expo Go, locally installed apps and browsers have separate storage. Uninstalling or clearing app data can erase the shelf.
+The speaker switch mutes both the effects and the quiet kitchen ambience. There is no music. System Reduce Motion settings soften the animations. Sound preference, jar counts, recency, labels and textures stay on the device. Expo Go, locally installed apps and browsers have separate storage. Uninstalling or clearing app data can erase the shelf.
 
 ## Web and checks
 
