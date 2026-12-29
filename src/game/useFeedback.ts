@@ -26,6 +26,37 @@ export type Feedback = (kind: Cue, id?: number) => void;
 
 type Voice = { player: AudioPlayer; version: number };
 type Bank = Map<Clip, Voice>;
+
+// The room is a single, crossfaded 39-second recording, mixed quietly in
+// the asset itself. iOS browsers may leave media element volume at 100%.
+function createRoomTone() {
+  let player: AudioPlayer | undefined;
+  let playing = false;
+  return {
+    start() {
+      if (playing) return;
+      if (!player) {
+        player = createAudioPlayer(require('../../assets/audio/kitchen.wav'), {
+          updateInterval: 2500, keepAudioSessionActive: true, allowsExternalPlayback: false,
+        });
+        player.loop = true;
+        player.volume = 0.88;
+      }
+      player.play();
+      playing = true;
+    },
+    pause() {
+      if (playing) player?.pause();
+      playing = false;
+    },
+    dispose() {
+      player?.release();
+      player = undefined;
+      playing = false;
+    },
+  };
+}
+
 function prepare(bank: Bank, name: Clip) {
   const existing = bank.get(name);
   if (existing) return existing;
@@ -69,14 +100,22 @@ export function useFeedback(enabled: boolean): Feedback {
   const lastPop = useRef(0);
   const sound = useRef(enabled);
   const active = useRef(true);
+  const room = useRef<ReturnType<typeof createRoomTone> | null>(null);
 
   useEffect(() => {
     const voices = bank.current;
-    active.current = true;
+    const ambience = createRoomTone();
+    room.current = ambience;
+    active.current = !AppState.currentState || AppState.currentState === 'active';
     void setAudioModeAsync({
       playsInSilentMode: false,
       interruptionMode: 'mixWithOthers',
       shouldPlayInBackground: false,
+    }).then(() => {
+      // The web player waits for the first interaction to unlock audio.
+      if (Platform.OS !== 'web' && active.current && sound.current && room.current === ambience) {
+        ambience.start();
+      }
     }).catch(() => {});
     // Preparing a player creates a native playback session. Spread that work
     // across frames, keeping the first taps available immediately.
@@ -90,12 +129,17 @@ export function useFeedback(enabled: boolean): Feedback {
     warm();
     const subscription = AppState.addEventListener('change', state => {
       active.current = state === 'active';
-      if (!active.current) hush(voices);
+      if (!active.current) {
+        ambience.pause();
+        hush(voices);
+      } else if (sound.current && Platform.OS !== 'web') ambience.start();
     });
     return () => {
       active.current = false;
       subscription.remove();
       cancelAnimationFrame(frame);
+      room.current = null;
+      ambience.dispose();
       hush(voices);
       for (const { player } of voices.values()) player.release();
       voices.clear();
@@ -104,7 +148,10 @@ export function useFeedback(enabled: boolean): Feedback {
 
   useEffect(() => {
     sound.current = enabled;
-    if (!enabled) hush(bank.current);
+    if (!enabled) {
+      room.current?.pause();
+      hush(bank.current);
+    }
   }, [enabled]);
 
   return useCallback((kind: Cue, id = 0) => {
@@ -116,11 +163,13 @@ export function useFeedback(enabled: boolean): Feedback {
     pulse(kind);
     if (kind === 'mute') {
       sound.current = false;
+      room.current?.pause();
       hush(bank.current);
       return;
     }
     if (kind === 'unmute') sound.current = true;
     if (!sound.current) return;
+    room.current?.start();
     const play = (name: Clip, pitch = 1, volume = 0.62) => {
       // On Android isLoaded is false once a clip ends. A seek is still valid.
       const voice = prepare(bank.current, name);
