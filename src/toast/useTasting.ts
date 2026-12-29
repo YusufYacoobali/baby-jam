@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { PointerType, usePanGesture } from 'react-native-gesture-handler';
 import {
   clamp, Easing, useSharedValue, withDelay, withRepeat, withSequence, withSpring, withTiming,
@@ -8,7 +8,7 @@ import { scheduleOnRN, scheduleOnUI } from 'react-native-worklets';
 import { recipes, type Recipe, type Texture } from '../game/game';
 import { useToastMotion } from './motion';
 import {
-  bubblePoint, curlAt, fitStage, mouth, overToast, shuffleIndex, stage, targetAt, type Point, type Target,
+  bodyPoint, bubblePoint, curlAt, fitStage, mouth, overToast, shuffleIndex, stage, targetAt, type Point, type Target,
 } from './stage';
 
 export type ToastEffect = 'crunch' | 'slurp' | 'boing' | 'heartbeat' | 'bubble' | 'pop' | 'shuffle';
@@ -44,7 +44,8 @@ export function useTasting({ width, height, recipe, texture, crowned, initialFac
   const lemon = recipe.ids.includes(4);
   const { scale, x: left, y: top } = fitStage(width, height);
   const motion = useToastMotion(texture === 'chunky');
-  const { still, look, reach, bite, bloom, heart, twirl, moustache, curl, pull, pucker, ear, wobble, side } = motion;
+  const { still, look, reach, bite, bloom, heart, twirl, moustache, curl, pull, pucker, ear, wobble,
+    side, lick, pose, gaze } = motion;
   const position = useSharedValue<Point>({ x: stage.spoon.x, y: stage.spoon.y + (still ? 0 : 50) });
   const lift = useSharedValue(0);
   const loaded = useSharedValue(1);
@@ -56,22 +57,28 @@ export function useTasting({ width, height, recipe, texture, crowned, initialFac
   const target = useSharedValue<Target>('outside');
   const pickup = useSharedValue<Point>(stage.spoon);
   const from = useSharedValue<Point>(rest);
+  const mounted = useRef(true);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    mounted.current = true;
     position.value = withSpring(stage.spoon, spring);
     look.value = watchSpoon;
     invite(hint, still);
+    return () => { mounted.current = false; };
   }, [position, look, hint, still]);
 
+  // A new batch can start while a callback from the previous bite is in flight.
   function sound(kind: ToastEffect, fruit?: number) {
-    onEffect?.(kind, fruit);
+    if (mounted.current) onEffect?.(kind, fruit);
   }
   function consume() {
+    if (!mounted.current) return;
     setFace(recipe);
     onBite?.();
     onEffect?.(texture === 'chunky' ? 'crunch' : 'slurp');
   }
   function shuffle() {
+    if (!mounted.current) return;
     const next = recipes[shuffleIndex((face ?? initialFace)?.index ?? -1, recipes.length, Math.random())];
     setFace(next);
     onShuffle?.(next);
@@ -85,6 +92,15 @@ export function useTasting({ width, height, recipe, texture, crowned, initialFac
     flight.value = 0;
     pop.value = 0;
     pop.value = withTiming(1, { duration: 310, easing: Easing.out(Easing.quad) });
+    if (ids.includes(3)) {
+      curl.value = 0;
+      pull.value = { x: -13, y: -20 };
+      pull.value = withSpring(rest, elastic);
+    }
+    if (ids.includes(0)) {
+      heart.value = 0.66;
+      heart.value = withSpring(0, elastic);
+    }
     scheduleOnRN(sound, 'pop', 4);
   }
 
@@ -94,6 +110,13 @@ export function useTasting({ width, height, recipe, texture, crowned, initialFac
     pucker.value = withSpring(0, spring);
     flight.value = 0;
     flight.value = withTiming(1, { duration: 1010, easing: Easing.out(Easing.quad) });
+    if (!still) {
+      look.value = withSequence(
+        withTiming({ x: -0.86, y: 0.06 }, { duration: 195 }),
+        withTiming({ x: -0.62, y: -0.68 }, { duration: 430 }),
+        withDelay(215, withTiming(rest, { duration: 280 })),
+      );
+    }
     scheduleOnRN(sound, 'bubble', 4);
   }
 
@@ -127,21 +150,27 @@ export function useTasting({ width, height, recipe, texture, crowned, initialFac
       }));
       bloom.value = 0;
       bloom.value = withDelay(350, withSpring(1, spring));
+      if (!still) {
+        lick.value = withDelay(650, withTiming(1, { duration: lemon ? 1870 : 1460, easing: Easing.linear }));
+      }
       bite.value = 0;
       bite.value = withTiming(1, { duration: 880, easing: Easing.linear }, done => {
-        if (done && lemon) blow();
+        if (done && lemon && !flight.value) blow();
         busy.value = false;
       });
     });
   }
 
-  function begin(hit: Target, p: Point) {
+  function begin(hit: Target, p: Point, local: Point = p) {
     'worklet';
-    if (busy.value) return;
+    // The new traits are already visible during the hop. Let the player
+    // touch them immediately, while the spoon is still returning.
+    if (busy.value && !(typeof hit === 'number' && bite.value > 0.42 && bite.value < 1)) return;
     from.value = p;
     target.value = hit;
-    side.value = p.x < stage.toast.x ? -1 : 1;
+    side.value = local.x < stage.toast.x ? -1 : 1;
     hint.value = 0;
+    if (hit === 'spoon' || hit === 'toast' || hit === 'crown' || hit === 4) lick.value = 0;
     switch (hit) {
       case 'spoon':
         pickup.value = position.value;
@@ -176,7 +205,7 @@ export function useTasting({ width, height, recipe, texture, crowned, initialFac
         moustache.value = 0.26;
         break;
       case 3:
-        curl.value = curlAt(p);
+        curl.value = curlAt(local);
         pull.value = { x: 0, y: -7 };
         break;
       case 4:
@@ -190,9 +219,10 @@ export function useTasting({ width, height, recipe, texture, crowned, initialFac
 
   function drag(p: Point) {
     'worklet';
-    if (busy.value) return;
+    if (busy.value && typeof target.value !== 'number') return;
     const dx = p.x - from.value.x;
     const dy = p.y - from.value.y;
+    if (target.value === 4 && Math.hypot(dx, dy) < 18) return;
     let focus = p;
     switch (target.value) {
       case 'spoon': {
@@ -227,7 +257,7 @@ export function useTasting({ width, height, recipe, texture, crowned, initialFac
 
   function release(p: Point, canceled: boolean) {
     'worklet';
-    if (busy.value) return;
+    if (busy.value && typeof target.value !== 'number') return;
     const hit = target.value;
     const tap = Math.hypot(p.x - from.value.x, p.y - from.value.y) < 18;
     target.value = 'outside';
@@ -264,7 +294,7 @@ export function useTasting({ width, height, recipe, texture, crowned, initialFac
     if (!canceled && (hit === 1 || hit === 2 || hit === 3 || hit === 5)) {
       scheduleOnRN(sound, 'boing', hit);
     }
-    look.value = withTiming(ids.length ? rest : watchSpoon, { duration: 325 });
+    if (hit !== 4 || !tap || canceled) look.value = withTiming(ids.length ? rest : watchSpoon, { duration: 325 });
     reach.value = withTiming(0, { duration: 135 });
     if (!ids.length && hit !== 'crown') invite(hint, still);
   }
@@ -277,7 +307,8 @@ export function useTasting({ width, height, recipe, texture, crowned, initialFac
       'worklet';
       if (event.pointerType === PointerType.KEY) return; // Handled by the stage keyboard action.
       const p = { x: (event.x - left) / scale, y: (event.y - top) / scale };
-      begin(targetAt(p, ids, crowned, flight.value, position.value), p);
+      const local = bodyPoint(p, pose.value);
+      begin(targetAt(p, ids, crowned, flight.value, position.value, local, gaze.value), p, local);
     },
     onUpdate: event => {
       'worklet';

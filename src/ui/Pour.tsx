@@ -53,7 +53,7 @@ function usePour(ready: boolean, feedback: Feedback, onSave: () => void) {
     }
   }, [ready, wiggle, lid, reduced]);
 
-  function cue(kind: 'pour' | 'snap' | 'lid') {
+  function cue(kind: 'pour' | 'snap') {
     if (mounted.current) callbacks.current.feedback(kind);
   }
   function collect() {
@@ -70,12 +70,7 @@ function usePour(ready: boolean, feedback: Feedback, onSave: () => void) {
     wiggle.value = withTiming(0, { duration: 100 });
     lid.value = withDelay(70, withTiming(0, { duration: 340, easing: Easing.in(Easing.quad) }, closed => {
       if (!closed) return;
-      scheduleOnRN(cue, 'lid');
-      wiggle.value = withSequence(
-        withTiming(1, { duration: 75 }), withTiming(0, { duration: 220 }, done => {
-          if (done) scheduleOnRN(collect);
-        }),
-      );
+      scheduleOnRN(collect);
     }));
   }
 
@@ -105,6 +100,7 @@ function usePour(ready: boolean, feedback: Feedback, onSave: () => void) {
     if (sealed.value || auto.value) return;
     if (liftJar(Date.now() - started.value, cancelled) === 'finish') {
       auto.value = true;
+      cancelAnimation(progress);
       pour(true);
     } else {
       cancelAnimation(progress);
@@ -120,6 +116,16 @@ function usePour(ready: boolean, feedback: Feedback, onSave: () => void) {
     onBegin: e => {
       'worklet';
       begin(e.pointerType === PointerType.KEY);
+    },
+    // A stationary finger can lift without activating a native pan recognizer.
+    // Honour the raw lift before the recognizer reports the failed pan.
+    onTouchesUp: () => {
+      'worklet';
+      lift(false);
+    },
+    onTouchesCancel: () => {
+      'worklet';
+      lift(true);
     },
     onFinalize: e => {
       'worklet';
@@ -194,16 +200,13 @@ function Stream({ motion, length, width, recipe, texture }: {
 function Glass({ size, recipe, texture, motion, ready }: {
   size: number; recipe: Recipe; texture: Texture; motion: PourMotion; ready: boolean;
 }) {
-  const { progress, wiggle, lid, sealed, gesture, activate } = motion;
+  const { progress, wiggle, stream, lid, gesture, activate } = motion;
   const shake = useAnimatedStyle(() => {
-    const impulse = wiggle.value;
-    const end = sealed.value;
+    const impulse = wiggle.value * (1 - stream.value);
     return {
       transform: [
-        { translateY: (end ? impulse * 0.035 : -Math.abs(impulse) * 0.04) * size },
-        { scaleX: end ? 1 + impulse * 0.09 : 1 },
-        { scaleY: end ? 1 - impulse * 0.09 : 1 },
-        { rotate: (end ? 0 : impulse * 7) + 'deg' },
+        { translateY: -Math.abs(impulse) * 0.04 * size },
+        { rotate: impulse * 5 + 'deg' },
       ],
     };
   });
@@ -211,9 +214,9 @@ function Glass({ size, recipe, texture, motion, ready }: {
     const t = lid.value;
     return {
       transform: [
-        { translateX: -size * 0.91 * t },
-        { translateY: size * (0.64 * t - 0.68 * Math.sin(t * Math.PI)) },
-        { rotate: -t * 22 + 'deg' }, { scale: 1 - t * 0.23 },
+        { translateX: -size * 0.75 * t },
+        { translateY: size * (0.62 * t - 0.6 * Math.sin(t * Math.PI)) },
+        { rotate: -t * 15 + 'deg' }, { scale: 1 - t * 0.35 },
       ],
     };
   });
@@ -268,7 +271,7 @@ export function MashStation({ game, layout, height, dispatch, feedback }: Omit<S
   const { size, top, jar, jarTop, lip, mouth } = mashLayout(w, height);
   const ready = canPour(game);
   const pour = usePour(ready, feedback, () => {
-    feedback('jar');
+    feedback('lid');
     dispatch({ type: 'collect' });
   });
   const { progress, stream } = pour;
@@ -283,14 +286,15 @@ export function MashStation({ game, layout, height, dispatch, feedback }: Omit<S
     <View style={{ width: w, height, alignItems: 'center' }}>
       <Arrival from={height * 0.36} scale={0.59} style={{ position: 'absolute', top }}>
         <Animated.View style={squeeze}>
-          <MashBowl size={size} recipe={recipe} initialId={initialId} pourProgress={progress}
+          <MashBowl size={size} recipe={recipe} initialId={initialId} order={game.selected} pourProgress={progress}
             onFeedback={feedback} onBurst={id => dispatch({ type: 'burst', id })}
             onSilky={() => dispatch({ type: 'silky' })} />
         </Animated.View>
       </Arrival>
       <View style={{ position: 'absolute', top: jarTop, right: -jar * 0.04 }}>
         <Toast watchBowl size={Math.min(w * 0.318, jar)} recipe={game.face}
-          crowned={game.save.recent.length === recipes.length} onPress={() => feedback('boing', 0)} />
+          crowned={game.save.recent.length === recipes.length} onPress={() => feedback('boing', 0)}
+          onShuffle={next => dispatch({ type: 'shuffle', key: next.key })} />
       </View>
       <View style={{ position: 'absolute', top: lip }} pointerEvents="none">
         <Stream motion={pour} width={width} length={mouth - lip + jar * 0.16} recipe={recipe} texture={texture} />

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Platform, View } from 'react-native';
 import { GestureDetector, PointerType, usePanGesture } from 'react-native-gesture-handler';
 import { useFrameCallback, useReducedMotion, useSharedValue, type SharedValue } from 'react-native-reanimated';
@@ -6,11 +6,12 @@ import { scheduleOnRN, scheduleOnUI } from 'react-native-worklets';
 import type { Recipe } from '../game/game';
 import { BowlSurface, separatePlate } from '../mash/BowlSurface';
 import { draw } from '../mash/draw';
-import { begin, finish } from '../mash/paint';
 import {
   SIDE, activate, advance, localPoint, newMash, press, release, rub, type MashEvent, type MashSound, type MashState,
 } from '../mash/physics';
-import { loadSprites, type MashSprites } from '../mash/sprites';
+import { loadSprites } from '../mash/sprites';
+
+const web = Platform.OS === 'web';
 
 type Props = {
   size: number;
@@ -44,11 +45,14 @@ function Bowl(props: Props) {
   const { ids, color } = recipe;
   const reduced = useReducedMotion();
   const scale = size / SIDE;
-  const [art, setArt] = useState<MashSprites>();
+  const art = useMemo(() => loadSprites(ids), [ids]);
   const [crushed, setCrushed] = useState(0);
   const [silky, setSilky] = useState(false);
-  const bowl = useSharedValue(() => newMash(ids, reduced, initialId, props.order));
-  const frame = useSharedValue(() => finish(begin()));
+  const initial = () => newMash(ids, reduced, initialId, props.order);
+  const bowl = useSharedValue(initial);
+  // The fruit appear with the dish, even before the first animation tick.
+  // Replaying the deterministic setup avoids reading shared state in render.
+  const frame = useSharedValue(() => draw(initial(), art, color, 0, !separatePlate));
   const clock = useSharedValue(-1);
   const drawnAt = useSharedValue(-1);
   const drawnPour = useSharedValue(-1);
@@ -58,18 +62,15 @@ function Bowl(props: Props) {
 
   useEffect(() => {
     mounted.current = true;
-    void loadSprites(ids).then(sprites => {
-      if (mounted.current) setArt(sprites);
-    });
     return () => {
       mounted.current = false;
       // Native wrappers release the final picture on their owning thread.
       // Web CanvasKit needs an explicit release after the last render.
-      if (Platform.OS === 'web') queueMicrotask(() => {
+      if (web) queueMicrotask(() => {
         if (!mounted.current) frame.value.dispose();
       });
     };
-  }, [ids, frame]);
+  }, [frame]);
 
   const emit = useCallback((events: MashEvent[]) => {
     if (!mounted.current) return;
@@ -92,7 +93,6 @@ function Bowl(props: Props) {
   // React does not need to reconcile the particles or track finger movement.
   useFrameCallback(useCallback(() => {
     'worklet';
-    if (!art) return;
     const state = bowl.value;
     const pour = pourProgress?.value ?? 0;
     if (disabled || pour >= 1) release(state);
@@ -112,7 +112,9 @@ function Bowl(props: Props) {
     }
     const previous = frame.value;
     frame.value = draw(state, art, color, pour, !separatePlate);
-    previous.dispose();
+    // The first native picture belongs to the JS thread. Its wrapper
+    // schedules release there. Later ones are created and retired here.
+    if (web || drawnAt.value >= 0) previous.dispose();
     drawnAt.value = state.time;
     drawnPour.value = pour;
   }, [art, bowl, clock, color, disabled, drawnAt, drawnPour, emit, frame, pourProgress, reduced]));
@@ -139,9 +141,18 @@ function Bowl(props: Props) {
       tick(bowl.value, clock);
       rub(bowl.value, point.x, point.y);
     },
+    onTouchesUp: () => {
+      'worklet';
+      // iOS can finish a perfectly still touch without activating its pan
+      // recognizer. Count the last interval on the actual lift in that case.
+      if (bowl.value.down) {
+        tick(bowl.value, clock);
+        release(bowl.value);
+      }
+    },
     onFinalize: event => {
       'worklet';
-      if (!event.canceled) tick(bowl.value, clock);
+      if (!event.canceled && bowl.value.down) tick(bowl.value, clock);
       release(bowl.value);
     },
   });
@@ -162,7 +173,7 @@ function Bowl(props: Props) {
         onAccessibilityTap={accessiblePress}
         accessibilityActions={[{ name: 'activate' }]} onAccessibilityAction={accessiblePress}
         style={{ width: size, height: size }}>
-        <BowlSurface frame={frame} scale={scale} plate={art?.bowl} />
+        <BowlSurface frame={frame} scale={scale} plate={art.bowl} />
       </View>
     </GestureDetector>
   );

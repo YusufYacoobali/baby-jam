@@ -1,7 +1,8 @@
-import { useEffect, useMemo } from 'react';
+import { memo, useEffect, useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { wrap } from '../../prototype/art.js';
+import { Scenery } from '../stand/Scenery';
 import { Sprite } from './Art';
 
 function wall(width: number, height: number, tile: number) {
@@ -45,7 +46,7 @@ function table(width: number, height: number, board: number) {
 
 type Props = { width: number; height: number; unit: number; counter: number };
 
-export function Room({ width, height, unit, counter }: Props) {
+export const Room = memo(function Room({ width, height, unit, counter }: Props) {
   const tiles = useMemo(() => wall(width, height, unit * 0.176), [width, height, unit]);
   const planks = useMemo(() => table(width, height, unit * 0.177), [width, height, unit]);
   const still = useReducedMotion();
@@ -57,13 +58,14 @@ export function Room({ width, height, unit, counter }: Props) {
   return (
     <View style={styles.room} pointerEvents="none">
       <Sprite width={width} height={height} xml={tiles} />
+      <Scenery width={width} height={height} unit={unit} counter={counter} />
       <Animated.View style={[styles.table, { width, height }, slide]}>
         <Sprite width={width} height={height} xml={planks} />
         <View style={[styles.edge, { height: Math.max(5, unit * 0.018) }]} />
       </Animated.View>
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   room: { position: 'absolute', inset: 0, overflow: 'hidden', backgroundColor: '#5bcec0' },

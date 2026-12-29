@@ -337,7 +337,7 @@ export function rub(m: MashState, x: number, y: number) {
   m.trail.push({ x, y, first: false, born: m.time });
   // Sweep in reverse order to keep indices stable while removing hit pieces.
   const items = m.smoothAt >= 0 ? m.bubbles : m.pieces;
-  const reach = 19 + (m.smoothAt >= 0 ? 0 : clamp(m.stirred / 2300) * (m.reduced ? 126 : 37));
+  const reach = 19 + (m.smoothAt >= 0 ? 0 : clamp(m.stirred / 2300) * (m.reduced ? 74 : 37));
   for (let i = items.length - 1; i >= 0; i--) {
     const p = items[i];
     // Let new pieces emerge under the stroke that created them, but
@@ -365,13 +365,16 @@ export function rub(m: MashState, x: number, y: number) {
   m.spin = clamp(m.spin + clamp(turn / 5200, -2, 2), -8, 8);
   // A sustained circular motion entrains pieces in the current. This pulls
   // stray bits from the centre and rim into reach on the next revolution.
-  if (!m.reduced && m.stirred > 100) {
+  if (m.stirred > 100) {
     const orbit = Math.min(202, Math.hypot(x - C, y - C));
     const flow = Math.min(0.3, Math.abs(turn) / 82000);
+    // With reduced motion, tie the small displacement directly to the
+    // finger's travel. No orbiting or inertia continues after release.
+    const limit = m.reduced ? Math.min(7, stirred * 0.14) : Infinity;
     for (const p of m.pieces) {
       const dx = p.x - C, dy = p.y - C;
       const radius = Math.hypot(dx, dy) || 1;
-      const shift = (orbit - radius) * flow;
+      const shift = clamp((orbit - radius) * flow, -limit, limit);
       p.x += shift * dx / radius;
       p.y += shift * dy / radius;
     }

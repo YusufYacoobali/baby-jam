@@ -1,5 +1,18 @@
 import { ink, wrap } from '../../prototype/art.js';
 
+export const repeatArt = wrap(`
+  <path d="M28 26A31 31 0 1 1 26 70" stroke="${ink}" stroke-width="24" fill="none"/>
+  <path d="M28 26A31 31 0 1 1 26 70" stroke="#ff7197" stroke-width="10" fill="none"/>
+  <path d="M18 12L10 43Q9 50 17 49L49 46Z" fill="#ff7197" stroke="${ink}" stroke-width="7"/>
+  <path d="M61 18Q71 21 74 27" fill="none" stroke="#fffbd0" stroke-width="4"/>
+`, '0 0 100 100');
+
+export const tinyShelf = wrap(`
+  <path d="M26 22V35Q26 40 31 40H52Q58 40 58 34V24M143 21V35Q143 40 149 40H169Q174 40 174 35V23" fill="#c47148" stroke="${ink}" stroke-width="5"/>
+  <path d="M12 5H188Q196 5 196 13V19Q196 27 188 27H12Q4 27 4 19V13Q4 5 12 5Z" fill="#ffbf6d" stroke="${ink}" stroke-width="7"/>
+  <path d="M18 13H86M98 13H103" stroke="#fff3ad" stroke-width="6"/>
+`, '0 0 200 44');
+
 // A little spoon to play with before the first jar is made.
 export const spoonArt = wrap(`
   <path d="M31 31Q65 6 115 49L272 45Q304 45 298 76Q295 91 277 90L115 82Q30 119 12 69Q7 43 31 31Z" fill="#aa4f34" opacity=".3" transform="translate(1 9)"/>

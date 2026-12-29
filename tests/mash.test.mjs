@@ -165,6 +165,19 @@ test('a paused pour keeps hit targets aligned with the jam at the lip', () => {
   assert.equal(localPoint(C, C + R, 1), undefined);
 });
 
+test('wide swirls reach central pieces in reduced motion without idle drift', () => {
+  for (const ids of [[2, 5], [4, 5]]) {
+    const m = newMash(ids, true);
+    for (const p of m.whole) hold(m, p);
+    wait(m, 0.6);
+    const positions = m.pieces.map(p => [p.x, p.y]);
+    wait(m, 0.6);
+    assert.deepEqual(m.pieces.map(p => [p.x, p.y]), positions);
+    circle(m, 3, 225);
+    assert.ok(m.smoothAt >= 0);
+  }
+});
+
 test('tap-only access can reach endless bubble play without timers, even with reduced motion', () => {
   const m = newMash([0, 3, 4], true);
   for (let i = 0; i < 9; i++) activate(m);

@@ -33,13 +33,17 @@ export type Game = {
 export type Action =
   | { type: 'fruit' | 'burst'; id: number }
   | { type: 'start'; id?: number }
-  | { type: 'taste'; key: string }
-  | { type: 'sound' | 'silky' | 'collect' | 'shelf' | 'hint' | 'back' | 'bite' };
+  | { type: 'taste' | 'shuffle'; key: string }
+  | { type: 'sound' | 'silky' | 'collect' | 'shelf' | 'hint' | 'back' | 'bite' | 'remix' };
 
 export function readSave(raw: string | null): Save {
   // Parse failures must reach the storage layer. Never silently replace an
   // unreadable collection with an empty one.
   const data = raw === null ? null : JSON.parse(raw);
+  if (raw !== null && (!data || typeof data !== 'object' || Array.isArray(data) ||
+    ('jars' in data && (!data.jars || typeof data.jars !== 'object' || Array.isArray(data.jars))))) {
+    throw new TypeError('Unrecognizable Baby Jam collection');
+  }
   const jars: Collection = {};
   const textures: Save['textures'] = {};
   for (const { key } of recipes) {
@@ -76,6 +80,14 @@ export function nextMystery(save: Save) {
   const size = save.recent.length % 3 + 1;
   return recipes.find(r => !save.jars[r.key] && r.ids.length === size)
     ?? recipes.find(r => !save.jars[r.key]);
+}
+
+function variation(recipe: Recipe, save: Save) {
+  const { ids } = recipe;
+  if (ids.length >= 3) return;
+  if (recipe.key === '04' && !save.jars['034']) return findRecipe('034');
+  return recipes.find(r =>
+    r.ids.length === ids.length + 1 && !save.jars[r.key] && ids.every(id => r.ids.includes(id)));
 }
 
 export function canPour(game: Game) {
@@ -143,7 +155,20 @@ export function play(state: Game, action: Action): Game {
       return { ...counter, screen: 'taste', recipe, fresh: false };
     }
     case 'bite':
-      return state.screen === 'taste' ? { ...state, face: state.recipe } : state;
+      return state.screen === 'taste' && state.face !== state.recipe ? { ...state, face: state.recipe } : state;
+    case 'shuffle': {
+      if (save.recent.length !== recipes.length || state.screen === 'shelf') return state;
+      const next = findRecipe(action.key);
+      return next && save.jars[next.key] ? { ...state, face: next } : state;
+    }
+    case 'remix': {
+      if (state.screen !== 'taste') return state;
+      const { ids } = state.recipe;
+      // Invite one more fruit to join a familiar mix. The existing batch is
+      // always playable again, even with every combination discovered.
+      const clue = variation(state.recipe, save);
+      return { ...counter, screen: 'pick', selected: [...ids], hint: clue };
+    }
     case 'hint': {
       if (state.screen !== 'shelf' && state.screen !== 'pick') return state;
       const clue = nextMystery(save);

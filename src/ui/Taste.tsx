@@ -9,9 +9,10 @@ import { Tasting } from '../toast/Tasting';
 import { Fruit, ink, Plank, Sprite } from './Art';
 import { Arrival, Glint, Toy } from './Motion';
 import type { ScreenProps } from './Rack';
+import { repeatArt } from './props';
 
 export function tastingLayout(width: number, height: number) {
-  const rack = Math.min(width * 0.27, height * 0.167);
+  const rack = Math.min(width * 0.283, height * 0.172);
   const name = Math.min(width * 0.205, height * 0.142);
   const space = height - rack - name;
   const stage = Math.min(width * 1.27, space);
@@ -63,22 +64,34 @@ export function Taste({ game, layout, feedback, dispatch, height }: Omit<ScreenP
   const { top, stage, name, rack } = tastingLayout(w, height);
   const { recipe, save, fresh, face } = game;
   const reduced = useReducedMotion();
-  const size = Math.min(w * 0.157, rack * 0.8);
+  const plank = w * 0.98;
+  const size = Math.min(w * 0.157, rack - plank * 0.1);
+  const arrow = name * 0.425;
+  useEffect(() => {
+    if (!fresh) return;
+    const cue = setTimeout(() => feedback('jar'), 180);
+    return () => clearTimeout(cue);
+  }, [feedback, fresh]);
   return (
     <View style={{ width: w, height, alignItems: 'center' }}>
       <Arrival from={40} scale={0.84} style={{ position: 'absolute', top }}>
         <Tasting width={w} height={stage} recipe={recipe} texture={save.textures[recipe.key]}
           initialFace={face} crowned={save.recent.length === recipes.length} onEffect={feedback}
+          onShuffle={next => dispatch({ type: 'shuffle', key: next.key })}
           onBite={() => dispatch({ type: 'bite' })} />
       </Arrival>
       <Arrival from={-10} delay={80} style={{ ...s.hanging, top: top + stage + 0.04 * name, height: name }}>
-        <View style={[s.tag, { paddingHorizontal: w * 0.049, height: name * 0.75, borderRadius: name * 0.38 }]}>
-          <Text style={[s.name, { fontSize: Math.min(w * 0.076, name * 0.52) }]}
-            accessibilityRole="header" accessibilityLiveRegion="polite"
+        <Toy accessibilityLabel={'Mix ' + recipe.name + ' again'} accessibilityLiveRegion="polite"
+          accessibilityHint="Put these fruits back in the bowl to make another batch"
+          onPress={() => { feedback('lift', 2); dispatch({ type: 'remix' }); }}
+          style={{ minHeight: 44, justifyContent: 'center', maxWidth: w * 0.91 }}
+          contentStyle={{ ...s.tag, paddingHorizontal: w * 0.049, gap: w * 0.025, height: name * 0.75, borderRadius: name * 0.38 }}>
+          <Sprite xml={repeatArt} width={arrow} />
+          <Text style={[s.name, { fontSize: Math.min(w * 0.074, name * 0.48) }]}
             adjustsFontSizeToFit numberOfLines={1} maxFontSizeMultiplier={1.15}>{recipe.name}</Text>
           <Glint size={name * 0.37} style={{ top: -name * 0.1, left: -0.15 * name }} />
           <Glint size={name * 0.27} color="#fffdbb" delay={500} style={{ bottom: -name * 0.08, right: -0.13 * name }} />
-        </View>
+        </Toy>
       </Arrival>
       <View style={[s.shelf, { bottom: 0, width: w, height: rack }]}>
         <View style={s.picks}>
@@ -93,8 +106,8 @@ export function Taste({ game, layout, feedback, dispatch, height }: Omit<ScreenP
             </Toy>
           ))}
         </View>
-        <View pointerEvents="none" style={{ height: rack * 0.27 }}>
-          <Plank width={w * 0.98} />
+        <View pointerEvents="none" style={{ height: plank * 0.105 }}>
+          <Plank width={plank} />
         </View>
       </View>
       {fresh && !reduced && <Celebrate width={w} y={top + stage * 0.62} />}
@@ -103,8 +116,8 @@ export function Taste({ game, layout, feedback, dispatch, height }: Omit<ScreenP
 }
 const s = StyleSheet.create({
   hanging: { position: 'absolute', width: '100%' as const, alignItems: 'center', justifyContent: 'center' },
-  tag: { transform: [{ rotate: '-2deg' }], backgroundColor: '#fffae1', borderColor: ink, borderWidth: 3, justifyContent: 'center', boxShadow: '0 3px 0 #361e24,0 6px 0 #a4593b3b' },
-  name: { fontFamily: 'Fredoka', textAlign: 'center', includeFontPadding: false, color: ink, letterSpacing: -0.55 },
+  tag: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fffae1', borderColor: ink, borderWidth: 3, justifyContent: 'center', boxShadow: '0 3px 0 #361e24,0 6px 0 #a4593b3b' },
+  name: { flexShrink: 1, fontFamily: 'Fredoka', textAlign: 'center', includeFontPadding: false, color: ink, letterSpacing: -0.55 },
   shelf: { position: 'absolute', alignItems: 'center', justifyContent: 'flex-end' },
   picks: { flexDirection: 'row', alignItems: 'flex-end', zIndex: 1, marginBottom: -3 },
   particle: { position: 'absolute' },

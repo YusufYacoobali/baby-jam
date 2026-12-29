@@ -6,11 +6,13 @@ import { curls, type Side } from './stage';
 
 type PartProps = { motion: ToastMotion; side: Side };
 
-export function Leaf({ motion: { bloom, pose, ear, side: active }, side }: PartProps) {
+export function Leaf({ motion: { bloom, pose, ear, pull, moustache, side: active }, side }: PartProps) {
   const transform = useDerivedValue(() => [
     { translateX: 90 * side }, { translateY: -15 },
     { scaleX: side * bloom.value }, { scaleY: bloom.value },
-    { rotate: pose.value.breathe * 0.062 + (active.value === side ? ear.value : 0) },
+    // A tug on an adjacent curl or whisker pulls this ear along too.
+    { rotate: pose.value.breathe * 0.062 + (active.value === side
+      ? ear.value + pull.value.y / 76 - moustache.value * 0.28 : 0) },
   ]);
   return (
     <Group transform={transform}>
@@ -105,7 +107,7 @@ export function Eye({ motion: { bloom, bite, gaze, pose, twirl, reach }, side, b
   const transform = useDerivedValue(() => [
     { translateX: side * 41 }, { translateY: -19 - (blue ? 4 : 0) },
     { scale: blue ? bloom.value : 1 + reach.value * 0.13 },
-    { scaleY: Math.max(0.012, pose.value.blink) },
+    { scaleY: blue ? 0.36 + 0.64 * pose.value.blink : pose.value.blink },
   ]);
   const pupil = useDerivedValue(() => {
     const spin = twirl.value * 2 * Math.PI;
@@ -115,7 +117,8 @@ export function Eye({ motion: { bloom, bite, gaze, pose, twirl, reach }, side, b
       { translateY: 2 + 6 * (gaze.value.y * (1 - roll) + roll * Math.sin(spin)) },
     ];
   });
-  const open = useDerivedValue(() => bite.value < 0.52 ? 0 : 1);
+  const open = useDerivedValue(() =>
+    bite.value < 0.52 || pose.value.blink < 0.42 || pose.value.lick > 0.8 ? 0 : 1);
   const shut = useDerivedValue(() => 1 - open.value);
   return (
     <>
@@ -170,8 +173,8 @@ export function Whisker({ motion: { bloom, moustache, side: active, pose }, side
   );
 }
 
-export function Mouth({ motion: { bite, bloom, pucker, reach, pose, chunky }, lemon, peach }: {
-  motion: ToastMotion; lemon: boolean; peach: boolean;
+export function Mouth({ motion: { bite, bloom, pucker, reach, pose, chunky }, lemon, peach, jam = '#fa4867' }: {
+  motion: ToastMotion; lemon: boolean; peach: boolean; jam?: string;
 }) {
   const closed = useDerivedValue(() => bite.value < 0.50 ? 1 : 0);
   const lips = useDerivedValue(() => lemon && !closed.value && reach.value < 0.36 && pose.value.lick < 0.04 ? 1 : 0);
@@ -186,8 +189,12 @@ export function Mouth({ motion: { bite, bloom, pucker, reach, pose, chunky }, le
   const munch = useDerivedValue(() => [
     { translateY: 25 + (peach ? 4 : 0) }, { scaleX: 0.65 + pose.value.chew * 0.52 },
   ]);
+  const stain = useDerivedValue(() => [
+    { translateX: -37 }, { translateY: 37 + (peach ? 6 : 0) }, { scale: pose.value.smudge },
+  ]);
   const tongue = useDerivedValue(() => [
-    { translateY: 26 + (peach ? 6 : 0) }, { scale: pose.value.lick }, { rotate: pose.value.lick * 0.47 },
+    { translateY: 26 + (peach ? 6 : 0) }, { scale: pose.value.lick },
+    { scaleX: 1.14 }, { rotate: pose.value.lick * 0.13 },
   ]);
   return (
     <>
@@ -209,6 +216,12 @@ export function Mouth({ motion: { bite, bloom, pucker, reach, pose, chunky }, le
             <Oval x={-5} y={-5} width={10} height={11} color={ink} />
           </>
         )}
+      </Group>
+      <Group transform={stain}>
+        <Shape d="M-9 4 Q-15 -6 -7 -9 Q-2 -10 2 -5 Q9 -8 10 -1 Q10 5 3 5 Q-4 13 -9 4Z"
+          fill={jam} width={2.3} />
+        <Stroke d="M-7 -4 Q-6 -6 -4 -5" width={2.7} color={cream} />
+        <Circle cx={-13} cy={8} r={2.5} color={jam} />
       </Group>
       <Group opacity={smile} transform={tongue}>
         <Shape d="M-10 0 Q-3 2 7 0 C6 21 -25 33 -34 19 Q-40 10 -31 5 Q-20 9 -10 0Z"

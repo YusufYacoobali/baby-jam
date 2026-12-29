@@ -1,13 +1,13 @@
 import { Circle, Group, Oval } from '@shopify/react-native-skia';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
-import { Easing, useDerivedValue, withDelay, withSequence, withSpring, withTiming } from 'react-native-reanimated';
+import { Easing, useDerivedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { recipes, type Recipe } from '../game/game';
 import { GameCanvas } from '../ui/GameCanvas';
 import { Cheek, Crown, Eye, Hair, Leaf, Mouth, Whisker } from './Traits';
 import { Shape, Stroke } from './ink';
 import { useToastMotion, type ToastMotion } from './motion';
-import { shuffleIndex, type Side } from './stage';
+import { shuffleIndex, stage, type Side } from './stage';
 
 const crust = 'M-92 -23 C-137 -68 -79 -129 -16 -101 Q15 -119 57 -103 C98 -100 133 -57 91 -22 L91 68 Q91 95 64 95 H-65 Q-92 95 -92 68Z';
 const crumb = 'M-75 -28 C-113 -64 -78 -98 -34 -87 Q-17 -82 -6 -89 Q10 -98 40 -91 Q52 -87 65 -86 C98 -83 102 -48 74 -29 L74 57 Q74 78 55 78 H-54 Q-75 78 -75 57Z';
@@ -62,8 +62,8 @@ export function Character({ recipe, crowned, motion }: ToonProps & { motion: Toa
   const tilt = useDerivedValue(() => {
     const { lift, stretch, tilt } = pose.value;
     return [
-      { translateY: 117 - lift }, { rotate: tilt }, { scaleY: stretch },
-      { scaleX: 1.84 - stretch * 0.84 }, { translateY: -117 },
+      { translateY: stage.toast.pivot - lift }, { rotate: tilt }, { scaleY: stretch },
+      { scaleX: 1.84 - stretch * 0.84 }, { translateY: -stage.toast.pivot },
     ];
   });
   const ground = useDerivedValue(() => [
@@ -91,7 +91,7 @@ export function Character({ recipe, crowned, motion }: ToonProps & { motion: Toa
               <Eye side={side} motion={motion} blue={ids.includes(1)} />
             </Group>
           ))}
-          <Mouth motion={motion} lemon={ids.includes(4)} peach={ids.includes(2)} />
+          <Mouth motion={motion} lemon={ids.includes(4)} peach={ids.includes(2)} jam={recipe?.color} />
           {ids.includes(2) && sides.map(side => (
             <Whisker key={side} side={side} motion={motion} berry={ids.includes(0)} />
           ))}
@@ -135,9 +135,8 @@ export function Toast({ size, recipe, crowned, watchBowl, onPress, onShuffle }: 
     if (!motion.still) {
       motion.bite.value = 0.27;
       motion.bite.value = withTiming(1, { duration: 550, easing: Easing.linear });
-      motion.lick.value = withDelay(180, withSequence(
-        withTiming(1, { duration: 105 }), withDelay(210, withTiming(0, { duration: 130 })),
-      ));
+      motion.lick.value = 0.12;
+      motion.lick.value = withTiming(1, { duration: 800, easing: Easing.linear });
     }
     onPress?.();
   }
@@ -145,7 +144,7 @@ export function Toast({ size, recipe, crowned, watchBowl, onPress, onShuffle }: 
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={crowned ? 'Shuffle Toast’s face' : 'Play with Toast'} style={box} hitSlop={5}
       onPress={play}
-      onPressIn={() => { if (motion.still) motion.lick.value = 1; }}
+      onPressIn={() => { if (motion.still) motion.lick.value = 0.68; }}
       onPressOut={() => { if (motion.still) motion.lick.value = 0; }}>
       {art}
     </Pressable>

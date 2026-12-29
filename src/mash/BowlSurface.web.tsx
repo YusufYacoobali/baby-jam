@@ -17,10 +17,13 @@ function raw(picture: SkPicture) {
 export function BowlSurface({ frame, scale, plate }: { frame: SharedValue<SkPicture>; scale: number; plate?: SkPicture }) {
   const back = useRef<HTMLCanvasElement>(null);
   const ref = useRef<HTMLCanvasElement>(null);
-  const offset = -BLEED * scale;
   const units = SIDE + BLEED * 2;
-  const size = units * scale;
-  const pixels = Math.min(1080, Math.ceil(size * window.devicePixelRatio));
+  // Avoid a fractional CSS rescale after the vector picture is rasterized.
+  const density = window.devicePixelRatio || 1;
+  const displayPixels = Math.max(1, Math.round(units * scale * density));
+  const size = displayPixels / density;
+  const offset = (SIDE * scale - size) / 2;
+  const pixels = Math.min(1080, displayPixels);
   useLayoutEffect(() => {
     if (!plate) return;
     const element = back.current!;

@@ -48,12 +48,16 @@ export function useToastMotion(chunky = true, watchBowl = false) {
     const breathe = Math.sin(t * 6 * Math.PI);
     const sway = Math.sin(t * 4 * Math.PI);
     const blink = Math.min(1, Math.min(Math.abs(t - 0.24), Math.abs(t - 0.66), Math.abs(t - 0.71)) * 105);
-    const tongue = watchBowl ? Math.max(0, Math.min(1, (0.047 - Math.abs(t - 0.54)) * 36)) : 0;
+    // A little smear lands by the smile. Only wipe it once the tongue reaches it.
+    const sneaking = watchBowl ? (t - 0.39) * 4.75 : 0;
+    const taste = lick.value > 0 && lick.value < 1 ? lick.value : sneaking;
+    const smudge = Math.max(0, Math.min(1, taste * 8, (0.68 - taste) * 11));
+    const tongue = Math.max(0, Math.min(1, (taste - 0.46) * 6.2, (0.89 - taste) * 7));
     return {
-      chew, jump, breathe, sway, blink, lick: Math.max(lick.value, tongue),
+      chew, jump, breathe, sway, blink, smudge, lick: tongue,
       lift: jump * 22 + reach.value * -5,
       stretch: 1 + breathe * 0.012 + jump * 0.054 - land * 0.063 - chew * 0.087,
-      tilt: 0.042 + sway * 0.026 + gaze.value.x * 0.088 - jump * 0.111 - chew * 0.068,
+      tilt: 0.042 + sway * 0.026 + gaze.value.x * 0.088 - jump * 0.111 - chew * 0.068 - tongue * 0.058,
     };
   });
   return {

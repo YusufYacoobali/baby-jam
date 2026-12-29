@@ -1,5 +1,4 @@
-import { Skia, type SkCanvas, type SkPicture } from '@shopify/react-native-skia';
-import type { Canvas as CanvasKitCanvas } from 'canvaskit-wasm';
+import { Skia, type SkPicture } from '@shopify/react-native-skia';
 import { Platform } from 'react-native';
 import { deep, fruitSVG, ink, skin } from '../../prototype/art.js';
 import { arc, begin, brush, dot, finish, oval, trace, type Drawing } from './paint';
@@ -127,42 +126,53 @@ function flecks(gold: boolean) {
   return finish(d);
 }
 
-// Web drawSvg ignores the requested dimensions and allocates an image per
-// call. Decode once at high resolution, then record an image in the same 200
-// unit coordinate system as the vector drawing on Android and iOS.
-async function character(id: number, mood: string) {
-  const xml = fruitSVG(id, mood);
-  if (Platform.OS !== 'web') {
-    const svg = Skia.SVG.MakeFromString(xml)!;
-    const art = picture(d => {
-      d.canvas.translate(-100, -100);
-      d.canvas.drawSvg(svg, 200, 200);
-    });
-    svg.dispose();
-    return art;
+// CanvasKit's SVG adapter rasterizes its input. The supplied fruit art uses
+// just paths, ellipses and translated/scaled groups. Keep these as vectors
+// like native SkSVG, even when a berry stretches and rotates at once.
+function recordFruit(d: Drawing, root: Element) {
+  for (const node of Array.from(root.children)) {
+    if (node.localName === 'g') {
+      const matrix = (node as SVGGElement).transform.baseVal.consolidate()?.matrix;
+      d.canvas.save();
+      if (matrix) {
+        d.canvas.translate(matrix.e, matrix.f);
+        d.canvas.scale(matrix.a, matrix.d);
+      }
+      recordFruit(d, node);
+      d.canvas.restore();
+      continue;
+    }
+    const attr = (key: string) => node.getAttribute(key) ?? '';
+    const width = Number(attr('stroke-width') || '1');
+    const stroke = width && attr('stroke') !== 'none' ? attr('stroke') : '';
+    const fill = attr('fill') === 'none' ? '' : attr('fill');
+    if (node.localName === 'path') {
+      mark(d, attr('d'), fill, stroke, width);
+    } else if (node.localName === 'ellipse') {
+      const x = +attr('cx'), y = +attr('cy'), rx = +attr('rx'), ry = +attr('ry');
+      if (fill) oval(d, x, y, rx, ry, fill);
+      if (stroke) oval(d, x, y, rx, ry, stroke, width);
+    }
   }
-  const el = document.createElement('img');
-  el.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(xml.replace('<svg ', '<svg width="512" height="512" '));
-  await el.decode();
-  const buffer = document.createElement('canvas');
-  buffer.width = buffer.height = 512;
-  buffer.getContext('2d')!.drawImage(el, 0, 0);
-  // Mipmaps keep the outline smooth when a trio is squeezed into small
-  // positions, while retaining the resolution of a single large berry.
-  const original = CanvasKit.MakeImageFromCanvasImageSource(buffer);
-  const image = original.makeCopyWithDefaultMipmaps();
-  original.delete();
-  const art = picture(d => {
-    d.canvas.scale(200 / 512, 200 / 512);
-    const canvas = (d.canvas as SkCanvas & { ref: CanvasKitCanvas }).ref;
-    canvas.drawImageOptions(image, -256, -256, CanvasKit.FilterMode.Linear, CanvasKit.MipmapMode.Nearest);
-  });
-  image.delete();
-  return art;
 }
 
-async function fruit(id: number) {
-  const [rest, press, happy, wow] = await Promise.all(['rest', 'press', 'happy', 'wow'].map(mood => character(id, mood)));
+function character(id: number, mood: string) {
+  const xml = fruitSVG(id, mood);
+  return picture(d => {
+    d.canvas.translate(-100, -100);
+    if (Platform.OS === 'web') {
+      const root = new DOMParser().parseFromString(xml, 'image/svg+xml').documentElement;
+      recordFruit(d, root);
+    } else {
+      const svg = Skia.SVG.MakeFromString(xml)!;
+      d.canvas.drawSvg(svg, 200, 200);
+      svg.dispose();
+    }
+  });
+}
+
+function fruit(id: number) {
+  const [rest, press, happy, wow] = ['rest', 'press', 'happy', 'wow'].map(mood => character(id, mood));
   return {
     rest, press, happy, wow, juice: juice(id), splat: splat(id),
     pieces: [piece(id, 0), piece(id, 1), piece(id, 2)],
@@ -180,18 +190,17 @@ function shared() {
   };
 }
 
-type Fruit = Awaited<ReturnType<typeof fruit>>;
+type Fruit = ReturnType<typeof fruit>;
 export type MashSprites = ReturnType<typeof shared> & { fruit: Record<number, Fruit> };
 
 // Capped at six fruits and one set of bowl decorations, irrespective of how
 // many recipes the player makes. Never allocate Skia objects before it loads.
-const cache: Promise<Fruit>[] = [];
+const cache: Fruit[] = [];
 let common: ReturnType<typeof shared> | undefined;
 
-export async function loadSprites(ids: number[]): Promise<MashSprites> {
+export function loadSprites(ids: number[]): MashSprites {
   common ??= shared();
-  const faces = await Promise.all(ids.map(id => cache[id] ??= fruit(id)));
   const art: Record<number, Fruit> = {};
-  ids.forEach((id, i) => { art[id] = faces[i]; });
+  for (const id of ids) art[id] = cache[id] ??= fruit(id);
   return { ...common, fruit: art };
 }

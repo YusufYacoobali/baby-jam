@@ -167,7 +167,8 @@ function liquid(d: Drawing, m: MashState, art: MashSprites, color: string) {
   c.save();
   c.translate(C * (1 - scale), C * (1 - scale));
   c.scale(scale, scale);
-  c.clipPath(art.interior, ClipOp.Intersect, true);
+  // The outer clip already covers the settled pool.
+  if (scale < 1) c.clipPath(art.interior, ClipOp.Intersect, true);
   ribbons(d, m, color);
   const angle = m.reduced ? 0 : m.angle * radToDeg;
   c.save();
@@ -247,7 +248,10 @@ function effects(d: Drawing, m: MashState, art: MashSprites) {
     const age = m.time - p.born;
     const k = age / p.life;
     const x = p.x + p.vx * age, y = p.y + p.vy * age + 509 * age ** 2;
-    const r = p.r * (1 - k * k);
+    // Fast lemon jets can travel beyond the canvas before evaporating.
+    const room = BLEED + Math.min(x, y, SIDE - x, SIDE - y);
+    const r = p.r * (1 - k * k) * clamp(room / 46);
+    if (r < 0.1) continue;
     const a = Math.atan2(p.vy + 1018 * age, p.vx) * radToDeg;
     const fruit = art.fruit[p.id];
     if (p.kind === 'ribbon') {
@@ -289,20 +293,22 @@ export function draw(m: MashState, art: MashSprites, color: string, pour: number
   c.translate(BLEED, BLEED);
   if (includePlate && !m.reduced) {
     let force = 0;
-    for (const p of m.whole) force = Math.max(force, Math.exp(-13 * (m.time - p.burstAt)));
+    for (const p of m.whole) {
+      if (p.burstAt >= 0) force = Math.max(force, Math.exp(-13 * (m.time - p.burstAt)));
+    }
     c.translate(6 * force * Math.sin(118 * m.time), 7 * force * Math.sin(151 * m.time));
   }
   if (includePlate) c.drawPicture(art.bowl);
   const scale = remainingScale(pour);
-  c.save();
-  c.clipPath(art.interior, ClipOp.Intersect, true);
   if (m.burstCount && scale) {
+    c.save();
     shrink(d, scale);
+    c.clipPath(art.interior, ClipOp.Intersect, true);
     liquid(d, m, art, color);
     trail(d, m, art);
     bits(d, m, art);
+    c.restore();
   }
-  c.restore();
   rim(d, m, art);
   let invite = !m.down && m.time - m.touched >= 3;
   for (let i = 0; i < m.whole.length; i++) {

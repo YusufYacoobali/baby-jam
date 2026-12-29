@@ -5,11 +5,11 @@ import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSeque
 import { findRecipe, recipes, type Action, type Game } from '../game/game';
 import type { Feedback } from '../game/useFeedback';
 import { Toast } from '../toast/Toast';
-import { Back, Jar, Plank, Speaker, Sprite } from './Art';
+import { Back, Jar, Speaker, Sprite } from './Art';
 import { Glint, Shadow, Toy } from './Motion';
 import { Formula } from './Pantry';
 import { Stand } from './Stand';
-import { spoonArt } from './props';
+import { spoonArt, tinyShelf } from './props';
 import type { KitchenLayout } from './layout';
 
 export type ScreenProps = {
@@ -26,7 +26,7 @@ export function Header({ game, dispatch, feedback, layout }: ScreenProps) {
   const last = findRecipe(save.recent[0]) ?? recipes[0];
   const count = save.recent.length;
   const shelfWidth = w * 0.205;
-  const jar = shelfWidth * 0.79;
+  const jar = Math.min(shelfWidth * 0.79, header * 0.76);
   const logo = Math.min(w * 0.57, header * 2.76);
   const reduced = useReducedMotion();
   const stretch = useSharedValue(0);
@@ -46,7 +46,7 @@ export function Header({ game, dispatch, feedback, layout }: ScreenProps) {
   const goBack = () => { feedback('return'); dispatch({ type: 'back' }); };
   return (
     <View style={[s.header, { width: w, top, height: header }]}>
-      <Toy accessibilityRole="switch" accessibilityLabel="Sound" accessibilityState={{ checked: save.sound }}
+      <Toy accessibilityRole="switch" accessibilityLabel="Sound" accessibilityState={{ checked: save.sound }} aria-checked={save.sound}
         style={{ marginLeft: w * 0.018, minWidth: 44, minHeight: 44 }} onPress={() => {
           feedback(save.sound ? 'mute' : 'unmute');
           dispatch({ type: 'sound' });
@@ -54,20 +54,31 @@ export function Header({ game, dispatch, feedback, layout }: ScreenProps) {
         <Speaker on={save.sound} size={icon} />
       </Toy>
       <Animated.View style={[s.logo, { width: logo, left: (w - logo) / 2 - w * 0.01 }, spring]}>
-        <Image source={require('../../prototype/art/baby.webp')} accessibilityLabel="Baby Jam"
-          contentFit="contain" draggable={false} style={{ width: logo, height: logo / 3 }} />
+        <Toy accessibilityLabel={hasShelf && screen === 'taste' ? 'Back to fruit stand' : 'Baby Jam'}
+          onPress={() => {
+            if (screen !== 'pick') goBack();
+            else {
+              feedback('boing', 4);
+              stretch.value = 1;
+              stretch.value = withSpring(0, { damping: 8, stiffness: 245 });
+            }
+          }}>
+          <Image source={require('../../prototype/art/baby.webp')} accessible={false} alt=""
+            contentFit="contain" draggable={false} style={{ width: logo, height: logo / 3 }} />
+        </Toy>
       </Animated.View>
       {hasShelf ? (
         <Toy accessibilityLabel={`My jams, ${count} of ${recipes.length}`} style={{ width: shelfWidth }}
           onPress={() => { feedback('lift'); dispatch({ type: 'shelf' }); }} contentStyle={{ alignItems: 'center' }}>
           <Jar size={jar} recipe={last} texture={save.textures[last.key]} />
-          <View style={{ marginTop: -jar * 0.04 }}>
-            <Plank width={shelfWidth} />
+          <View style={{ marginTop: -jar * 0.052 }}>
+            <Sprite xml={tinyShelf} width={shelfWidth} height={shelfWidth * 0.22} />
           </View>
           <Glint size={shelfWidth * 0.25} style={{ right: 0, top: 1 }} />
         </Toy>
       ) : (
-        <Toy accessibilityLabel="Back to fruit stand" style={{ marginRight: w * 0.024, minWidth: 44, minHeight: 44 }} onPress={goBack}>
+        <Toy accessibilityLabel={game.screen === 'shelf' && game.previous.screen === 'taste' ? 'Back to Toast' : 'Back to fruit stand'}
+          style={{ marginRight: w * 0.024, minWidth: 44, minHeight: 44 }} onPress={goBack}>
           <Back size={icon} />
         </Toy>
       )}
@@ -79,11 +90,13 @@ export function Rack({ game, dispatch, layout, feedback }: ScreenProps) {
   const { w, stand, y, jar, toast, benchY, foot } = layout;
   const { selected, save, face, hint } = game;
   const last = findRecipe(save.recent[0]);
-  const spoonWidth = Math.min(w * 0.355, foot * 0.93);
+  const spoonWidth = Math.min(w * 0.29, foot * 0.76);
+  const gap = w * 0.96 - toast - jar;
+  const spoonX = w * 0.034 + jar + gap * 0.46;
   const angle = useSharedValue(0);
   const reduced = useReducedMotion();
   const spoon = useAnimatedStyle(() => ({
-    transform: [{ rotate: (-22 + angle.value * 26) + 'deg' }, { translateY: -11 * angle.value }],
+    transform: [{ rotate: (-48 + angle.value * 14) + 'deg' }, { translateY: -11 * angle.value }],
   }));
   const start = (id?: number) => {
     feedback('start');
@@ -94,7 +107,7 @@ export function Rack({ game, dispatch, layout, feedback }: ScreenProps) {
       angle.value = withSequence(withTiming(1, { duration: 135 }), withSpring(0, { damping: 10, stiffness: 295 }));
     }
     if (selected.length) start();
-    else if (last) {
+    else if (last && !hint) {
       feedback('lift');
       dispatch({ type: 'taste', key: last.key });
     } else {
@@ -103,7 +116,7 @@ export function Rack({ game, dispatch, layout, feedback }: ScreenProps) {
     }
   };
   const end = benchY + foot;
-  const label = selected.length ? 'Mash these fruits' : last ? 'Taste ' + last.name : 'Show a recipe clue';
+  const label = selected.length ? 'Mash these fruits' : last && !hint ? 'Taste ' + last.name : 'Show a recipe clue';
   return (
     <>
       <View style={{ position: 'absolute', top: y, width: w, height: stand, zIndex: 1 }}>
@@ -125,15 +138,15 @@ export function Rack({ game, dispatch, layout, feedback }: ScreenProps) {
         {!last && !hint && <Glint size={jar * 0.21} delay={350} style={{ right: 0, top: jar * 0.15 }} />}
       </Toy>
       <Toy accessibilityLabel="Use spoon" accessibilityHint={label} onPress={offer}
-        style={{ position: 'absolute', left: w * 0.484 - spoonWidth / 2, top: end - foot * 0.54 }}
-        contentStyle={{ justifyContent: 'center', height: Math.max(48, spoonWidth * 0.36) }}>
+        style={{ position: 'absolute', left: spoonX - gap * 0.51, top: end - foot * 0.856, width: gap * 1.02 }}
+        contentStyle={{ alignItems: 'center', justifyContent: 'center', height: foot * 0.77 }}>
         <Animated.View style={spoon}>
           <Sprite xml={spoonArt} width={spoonWidth} height={spoonWidth * 0.36} />
         </Animated.View>
       </Toy>
       <View style={{ position: 'absolute', right: w * 0.006, top: end - toast - foot * 0.025 }}>
         <Toast size={toast} recipe={face} crowned={save.recent.length === recipes.length} watchBowl
-          onPress={() => feedback('boing', 1)} />
+          onPress={() => feedback('boing', 1)} onShuffle={next => dispatch({ type: 'shuffle', key: next.key })} />
       </View>
     </>
   );

@@ -67,8 +67,8 @@ function Taste(props: TastingProps) {
             </Group>
             <Reaction bite={motion.bite} chunky={chunky} color={recipe.color} />
             <Spoon {...spoon} chunky={chunky} recipe={recipe} />
-            <Bubble flight={flight} heart={!!face?.ids.includes(0)} clock={motion.clock} />
-            <Pop at={poppedAt} progress={pop} color={recipe.color} />
+            <Bubble flight={flight} ids={(face ?? recipe).ids} clock={motion.clock} />
+            <Pop at={poppedAt} progress={pop} ids={(face ?? recipe).ids} />
           </Group>
         </GameCanvas>
       </View>

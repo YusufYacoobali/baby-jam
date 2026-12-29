@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { recipes } from '../prototype/recipes.js';
-import { bubblePoint, curlAt, curls, fitStage, mouth, overToast, shuffleIndex, stage, targetAt } from '../src/toast/stage.ts';
+import { bodyPoint, bubblePoint, curlAt, curls, fitStage, mouth, overToast, shuffleIndex, stage, targetAt } from '../src/toast/stage.ts';
 
 const hit = (x, y, ids = [], crown = false, bubble = 0) =>
   targetAt({ x, y }, ids, crown, bubble, stage.spoon);
@@ -40,6 +40,21 @@ test('pulling a grape selects the nearest curl on each side of the bunch', () =>
   });
 });
 
+test('touches follow Toast’s moving face but leave props on the counter', () => {
+  const pose = { lift: 22, tilt: -0.12, stretch: 1.055 };
+  const gaze = { x: -0.8, y: 0.3 };
+  const x = (56 + gaze.x * 8) * (1.84 - pose.stretch * 0.84);
+  const y = (14 + gaze.y * 6 - stage.toast.pivot) * pose.stretch;
+  const p = {
+    x: stage.toast.x + x * Math.cos(pose.tilt) - y * Math.sin(pose.tilt),
+    y: stage.toast.y + stage.toast.pivot - pose.lift + x * Math.sin(pose.tilt) + y * Math.cos(pose.tilt),
+  };
+  const target = point => targetAt(point, [0, 1, 4], true, 1, stage.spoon, bodyPoint(point, pose), gaze);
+  assert.equal(target(p), 0);
+  assert.equal(target(stage.spoon), 'spoon');
+  assert.equal(target(bubblePoint(1)), 'bubble');
+});
+
 test('a flying bubble can be popped over Toast and the uncovered lips still work', () => {
   const ids = [0, 4];
   for (const t of [0.2, 0.5, 0.85, 1]) {
@@ -49,6 +64,15 @@ test('a flying bubble can be popped over Toast and the uncovered lips still work
   }
   assert.equal(hit(mouth.x, mouth.y, ids, true, 0), 4);
   assert.equal(hit(mouth.x, mouth.y, ids, true, 1), 4);
+});
+
+test('grape bubbles pop by touching the trailing pearls without covering the left pear ear', () => {
+  for (const t of [0.45, 0.7, 1]) {
+    const b = bubblePoint(t);
+    assert.equal(hit(b.x - 14, b.y + 61, [0, 3, 4], true, t), 'bubble');
+    assert.notEqual(hit(b.x - 14, b.y + 61, [0, 4], true, t), 'bubble');
+  }
+  assert.equal(hit(stage.toast.x - 110, stage.toast.y - 39, [3, 4, 5], true, 1), 5);
 });
 
 test('the crown appears at completion and can shuffle to every other recipe', () => {

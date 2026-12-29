@@ -26,6 +26,18 @@ export type Feedback = (kind: Cue, id?: number) => void;
 
 type Voice = { player: AudioPlayer; version: number };
 type Bank = Map<Clip, Voice>;
+function prepare(bank: Bank, name: Clip) {
+  const existing = bank.get(name);
+  if (existing) return existing;
+  const player = createAudioPlayer(clips[name], {
+    updateInterval: 1000, keepAudioSessionActive: true, allowsExternalPlayback: false,
+  });
+  player.shouldCorrectPitch = false;
+  const voice = { player, version: 0 };
+  bank.set(name, voice);
+  return voice;
+}
+
 function hush(bank: Bank, name?: Clip) {
   for (const [key, voice] of bank) {
     if (name && key !== name) continue;
@@ -60,26 +72,32 @@ export function useFeedback(enabled: boolean): Feedback {
 
   useEffect(() => {
     const voices = bank.current;
+    active.current = true;
     void setAudioModeAsync({
       playsInSilentMode: false,
       interruptionMode: 'mixWithOthers',
       shouldPlayInBackground: false,
     }).catch(() => {});
-    for (const [name, source] of Object.entries(clips)) {
-      const player = createAudioPlayer(source, {
-        updateInterval: 1000, keepAudioSessionActive: true, allowsExternalPlayback: false,
-      });
-      player.shouldCorrectPitch = false;
-      voices.set(name as Clip, { player, version: 0 });
+    // Preparing a player creates a native playback session. Spread that work
+    // across frames, keeping the first taps available immediately.
+    const order: Clip[] = ['pick', 'lift', 'pop2', 'boing', 'pop', 'squish',
+      'burst', 'splat', 'crunch', 'pour', 'lid', 'jar', 'slurp'];
+    let frame: number;
+    function warm() {
+      for (let i = 0; i < 2 && order.length; i++) prepare(voices, order.shift()!);
+      if (order.length) frame = requestAnimationFrame(warm);
     }
+    warm();
     const subscription = AppState.addEventListener('change', state => {
       active.current = state === 'active';
       if (!active.current) hush(voices);
     });
     return () => {
+      active.current = false;
       subscription.remove();
+      cancelAnimationFrame(frame);
       hush(voices);
-      for (const { player } of voices.values()) player.remove();
+      for (const { player } of voices.values()) player.release();
       voices.clear();
     };
   }, []);
@@ -104,12 +122,12 @@ export function useFeedback(enabled: boolean): Feedback {
     if (kind === 'unmute') sound.current = true;
     if (!sound.current) return;
     const play = (name: Clip, pitch = 1, volume = 0.62) => {
-      const voice = bank.current.get(name);
-      if (!voice?.player.isLoaded) return;
+      // On Android isLoaded is false once a clip ends. A seek is still valid.
+      const voice = prepare(bank.current, name);
       const { player } = voice;
       const ticket = ++voice.version;
       player.volume = volume;
-      player.playbackRate = pitch;
+      player.setPlaybackRate(pitch);
       if (player.currentTime === 0) {
         player.play();
         return;
