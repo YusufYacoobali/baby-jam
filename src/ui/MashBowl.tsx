@@ -1,106 +1,168 @@
-import { Canvas, Circle, Group, ImageSVG, Oval, vec } from '@shopify/react-native-skia';
-import { useRef } from 'react';
-import { View } from 'react-native';
-import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
-import { useDerivedValue, useReducedMotion, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
-import { hitsPerBatch, type Recipe } from '../game/game';
-import { fruitArt, ink, paper } from './Art';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Platform, View } from 'react-native';
+import { GestureDetector, PointerType, usePanGesture } from 'react-native-gesture-handler';
+import { useFrameCallback, useReducedMotion, useSharedValue, type SharedValue } from 'react-native-reanimated';
+import { scheduleOnRN, scheduleOnUI } from 'react-native-worklets';
+import type { Recipe } from '../game/game';
+import { BowlSurface, separatePlate } from '../mash/BowlSurface';
+import { draw } from '../mash/draw';
+import { begin, finish } from '../mash/paint';
+import {
+  SIDE, activate, advance, localPoint, newMash, press, release, rub, type MashEvent, type MashSound, type MashState,
+} from '../mash/physics';
+import { loadSprites, type MashSprites } from '../mash/sprites';
 
-type Props = { size: number; recipe: Recipe; hits: number; onHit: () => void };
-const positions = [
-  [[0.5, 0.5]],
-  [[0.33, 0.44], [0.67, 0.56]],
-  [[0.34, 0.39], [0.66, 0.39], [0.5, 0.66]],
-];
-const droplets = Array.from({ length: 12 }, (_, i) => ({
-  x: Math.cos(i * Math.PI / 6) * (i % 2 ? 0.19 : 0.26),
-  y: Math.sin(i * Math.PI / 6) * (i % 2 ? 0.19 : 0.26),
-}));
+type Props = {
+  size: number;
+  recipe: Recipe;
+  order?: number[];
+  initialId?: number;
+  disabled?: boolean;
+  pourProgress?: SharedValue<number>;
+  onTouch?: () => void;
+  onBurst: (id: number) => void;
+  onSilky: () => void;
+  onFeedback: (kind: MashSound, id: number) => void;
+};
 
-export function MashBowl({ size, recipe, hits, onHit }: Props) {
-  const last = useRef({ x: 0, y: 0, time: 0 });
-  const motion = !useReducedMotion();
-  const impact = useSharedValue(0);
-  const travel = useSharedValue(1);
-  const point = useSharedValue({ x: 0, y: 0 });
-  const center = size / 2;
-  const progress = hits / hitsPerBatch;
-  const squash = useDerivedValue(() => [
-    { scaleX: 1 + impact.value * 0.12 },
-    { scaleY: 1 - impact.value * 0.22 },
-  ]);
-  const spray = useDerivedValue(() => [
-    { translateX: point.value.x },
-    { translateY: point.value.y + travel.value ** 2 * size * 0.09 },
-    { scale: 0.15 + travel.value },
-  ]);
-  const opacity = useDerivedValue(() => 1 - travel.value ** 2);
+export function MashBowl(props: Props) {
+  return <Bowl key={props.recipe.key} {...props} />;
+}
 
-  function squish(x: number, y: number, drag = false) {
-    if (Math.hypot(x - center, y - center) > size * 0.49) return;
-    const now = Date.now();
-    const prev = last.current;
-    if (drag && (now - prev.time < 75 || Math.hypot(x - prev.x, y - prev.y) < size / 10)) return;
-    last.current = { x, y, time: now };
-    if (motion) {
-      point.value = { x, y };
-      travel.value = 0;
-      travel.value = withTiming(1, { duration: 340 });
-      impact.value = 1;
-      impact.value = withSpring(0, { stiffness: 380, damping: 12 });
+// Include the time between the last rendered frame and lifting the finger.
+// Otherwise a 400 ms hold can register as a short tap on a busy device.
+function tick(state: MashState, last: SharedValue<number>) {
+  'worklet';
+  const now = performance.now();
+  const elapsed = last.value < 0 ? 0 : Math.max(0, Math.min(now - last.value, 460)) / 1000;
+  last.value = now;
+  for (let left = elapsed; left > 0; left -= 0.04) advance(state, Math.min(left, 0.04));
+}
+
+function Bowl(props: Props) {
+  const { size, recipe, initialId, disabled, pourProgress, onTouch } = props;
+  const { ids, color } = recipe;
+  const reduced = useReducedMotion();
+  const scale = size / SIDE;
+  const [art, setArt] = useState<MashSprites>();
+  const [crushed, setCrushed] = useState(0);
+  const [silky, setSilky] = useState(false);
+  const bowl = useSharedValue(() => newMash(ids, reduced, initialId, props.order));
+  const frame = useSharedValue(() => finish(begin()));
+  const clock = useSharedValue(-1);
+  const drawnAt = useSharedValue(-1);
+  const drawnPour = useSharedValue(-1);
+  const callbacks = useRef(props);
+  const mounted = useRef(true);
+  useLayoutEffect(() => { callbacks.current = props; });
+
+  useEffect(() => {
+    mounted.current = true;
+    void loadSprites(ids).then(sprites => {
+      if (mounted.current) setArt(sprites);
+    });
+    return () => {
+      mounted.current = false;
+      // Native wrappers release the final picture on their owning thread.
+      // Web CanvasKit needs an explicit release after the last render.
+      if (Platform.OS === 'web') queueMicrotask(() => {
+        if (!mounted.current) frame.value.dispose();
+      });
+    };
+  }, [ids, frame]);
+
+  const emit = useCallback((events: MashEvent[]) => {
+    if (!mounted.current) return;
+    const { onBurst, onSilky, onFeedback } = callbacks.current;
+    for (const { kind, id } of events) {
+      if (kind === 'silky') {
+        setSilky(true);
+        onSilky();
+      } else {
+        onFeedback(kind, id);
+        if (kind === 'burst') {
+          setCrushed(n => n + 1);
+          onBurst(id);
+        }
+      }
     }
-    onHit();
-  }
+  }, []);
+
+  // Gestures and drawing use the same UI-runtime copy of the simulation.
+  // React does not need to reconcile the particles or track finger movement.
+  useFrameCallback(useCallback(() => {
+    'worklet';
+    if (!art) return;
+    const state = bowl.value;
+    const pour = pourProgress?.value ?? 0;
+    if (disabled || pour >= 1) release(state);
+    tick(state, clock);
+    if (state.events.length) {
+      const events = state.events;
+      state.events = [];
+      scheduleOnRN(emit, events);
+    }
+
+    if (pour === drawnPour.value) {
+      if (pour >= 1) return;
+      const quiet = !state.down && state.time - state.touched > 1;
+      if (quiet && state.time - drawnAt.value < (reduced ? 0.09 : 0.031)) return;
+      if (quiet && reduced && drawnAt.value - state.touched > 3 &&
+        (state.smoothAt < 0 || (state.bubbles.length === 7 && state.bubbles[6].born <= drawnAt.value))) return;
+    }
+    const previous = frame.value;
+    frame.value = draw(state, art, color, pour, !separatePlate);
+    previous.dispose();
+    drawnAt.value = state.time;
+    drawnPour.value = pour;
+  }, [art, bowl, clock, color, disabled, drawnAt, drawnPour, emit, frame, pourProgress, reduced]));
 
   const mash = usePanGesture({
+    enabled: !disabled,
     minDistance: 0,
-    runOnJS: true,
-    onBegin: e => squish(e.x, e.y),
-    onUpdate: e => squish(e.x, e.y, true),
+    maxPointers: 1,
+    onBegin: event => {
+      'worklet';
+      const point = localPoint(event.x / scale, event.y / scale, pourProgress?.value);
+      if (!point) return;
+      tick(bowl.value, clock);
+      // Gesture Handler maps Enter and Space to the centre of the view.
+      // Give these presses the next accessible target instead.
+      if (event.pointerType === PointerType.KEY) activate(bowl.value);
+      else press(bowl.value, point.x, point.y);
+      if (onTouch) scheduleOnRN(onTouch);
+    },
+    onUpdate: event => {
+      'worklet';
+      const point = localPoint(event.x / scale, event.y / scale, pourProgress?.value);
+      if (!point) return;
+      tick(bowl.value, clock);
+      rub(bowl.value, point.x, point.y);
+    },
+    onFinalize: event => {
+      'worklet';
+      if (!event.canceled) tick(bowl.value, clock);
+      release(bowl.value);
+    },
   });
-  const fruitSize = size * (recipe.ids.length === 1 ? 0.51 : 0.36) * (1 - progress * 0.65);
-  const pool = size * (0.13 + progress * 0.253);
-
+  const accessiblePress = () => {
+    if (disabled) return;
+    onTouch?.();
+    scheduleOnUI(() => {
+      'worklet';
+      if ((pourProgress?.value ?? 0) < 1) activate(bowl.value);
+    });
+  };
   return (
     <GestureDetector gesture={mash}>
-      <View accessible accessibilityRole="button" accessibilityLabel="Squish the fruit"
-        accessibilityValue={{ now: hits, min: 0, max: hitsPerBatch }}
-        onAccessibilityTap={() => squish(center, center)}
+      <View accessible accessibilityRole="button" focusable={!disabled} accessibilityState={{ disabled }}
+        accessibilityLabel={silky ? 'Pop bubbles' : crushed === ids.length ? 'Pop jam pieces' : 'Squish the fruit'}
+        accessibilityValue={{ min: 0, max: ids.length, now: crushed }}
+        accessibilityHint={crushed === ids.length ? 'Tap the jar to pour or keep stirring' : 'Tap, rub, or hold each fruit'}
+        onAccessibilityTap={accessiblePress}
+        accessibilityActions={[{ name: 'activate' }]} onAccessibilityAction={accessiblePress}
         style={{ width: size, height: size }}>
-        <Canvas pointerEvents="none" style={{ flex: 1 }}>
-          {[ink, '#ef4788', '#ff93bd', ink, paper, ink, '#ffca94'].map((color, i) => (
-            <Circle key={i} cx={center} cy={center} color={color}
-              r={size * [0.49, 0.478, 0.453, 0.43, 0.418, 0.389, 0.38][i]} />
-          ))}
-          <Group transform={squash} origin={vec(center, center)}>
-            {hits > 0 && (
-              <Group>
-                <Circle cx={center} cy={center} r={pool} color={recipe.color} />
-                {droplets.map(({ x, y }, i) => (
-                  <Oval key={i} x={center + x * pool * 2.8} y={center + y * pool * 2.8}
-                    width={size * 0.026} height={size * 0.016} color={i % 3 ? '#ffd088' : paper} />
-                ))}
-                <Oval x={center - pool * 0.4} y={center - pool * 0.83}
-                  width={pool * 0.73} height={pool * 0.14} color="#ffffff" opacity={0.52} />
-              </Group>
-            )}
-            {progress < 1 && recipe.ids.map((id, i) => {
-              const [x, y] = positions[recipe.ids.length - 1][i];
-              const art = fruitArt[id];
-              return (
-                <ImageSVG key={id} svg={!hits ? art.rest : hits % 2 ? art.press : art.happy}
-                  x={x * size - fruitSize / 2} y={y * size - fruitSize / 2}
-                  width={fruitSize} height={fruitSize} />
-              );
-            })}
-          </Group>
-          <Group transform={spray} opacity={opacity}>
-            {droplets.map(({ x, y }, i) => (
-              <Circle key={i} cx={x * size} cy={y * size} r={size * (i % 2 ? 0.02 : 0.032)}
-                color={i % 3 === 0 ? '#ffed65' : i % 3 === 1 ? paper : recipe.color} />
-            ))}
-          </Group>
-        </Canvas>
+        <BowlSurface frame={frame} scale={scale} plate={art?.bowl} />
       </View>
     </GestureDetector>
   );

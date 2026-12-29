@@ -1,0 +1,73 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { recipes } from '../prototype/recipes.js';
+import { bubblePoint, curlAt, curls, fitStage, mouth, overToast, shuffleIndex, stage, targetAt } from '../src/toast/stage.ts';
+
+const hit = (x, y, ids = [], crown = false, bubble = 0) =>
+  targetAt({ x, y }, ids, crown, bubble, stage.spoon);
+
+test('Toast, jar and spoon all allow a tap-only first bite', () => {
+  assert.equal(hit(mouth.x, mouth.y), 'toast');
+  assert.equal(hit(stage.toast.x, stage.toast.y - 70), 'toast');
+  assert.equal(hit(stage.jar.x + 45, stage.jar.y + 21), 'spoon');
+  assert.equal(hit(stage.spoon.x, stage.spoon.y), 'spoon');
+  assert.equal(hit(stage.spoon.x + 118, stage.spoon.y + 38), 'spoon');
+  assert.equal(hit(16, 19), 'outside');
+  assert.equal(overToast(mouth), true);
+  assert.equal(overToast(stage.spoon), false);
+});
+
+test('every face retains independent, tappable features in all 41 combinations', () => {
+  for (const { ids, name } of recipes) {
+    for (const side of [-1, 1]) {
+      const points = [
+        [56, 14], [41, -23], [20, 9], [-24 * side, -80], [0, 27], [110, -39],
+      ];
+      for (const id of ids) {
+        const [x, y] = points[id];
+        const actual = hit(stage.toast.x + x * side, stage.toast.y + y, ids, true);
+        assert.equal(actual, id, name + ' fruit ' + id);
+      }
+    }
+  }
+});
+
+test('pulling a grape selects the nearest curl on each side of the bunch', () => {
+  curls.forEach(({ x, y }, i) => {
+    const point = { x: stage.toast.x + x, y: stage.toast.y + y };
+    assert.equal(hit(point.x, point.y, [3]), 3);
+    assert.equal(curlAt(point), i);
+  });
+});
+
+test('a flying bubble can be popped over Toast and the uncovered lips still work', () => {
+  const ids = [0, 4];
+  for (const t of [0.2, 0.5, 0.85, 1]) {
+    const { x, y } = bubblePoint(t);
+    assert.equal(hit(x, y, ids, true, t), 'bubble');
+    assert.ok(x > 39 && y > 39);
+  }
+  assert.equal(hit(mouth.x, mouth.y, ids, true, 0), 4);
+  assert.equal(hit(mouth.x, mouth.y, ids, true, 1), 4);
+});
+
+test('the crown appears at completion and can shuffle to every other recipe', () => {
+  assert.equal(hit(228, 51), 'outside');
+  assert.equal(hit(228, 51, [], true), 'crown');
+  const total = recipes.length;
+  for (let current = -1; current < total; current++) {
+    const count = current === -1 ? total : total - 1;
+    const options = Array.from({ length: count }, (_, i) => shuffleIndex(current, total, (i + 0.5) / count));
+    assert.deepEqual(options, recipes.map(r => r.index).filter(i => i !== current));
+  }
+});
+
+test('the complete tasting stage fits short phones and tablets', () => {
+  for (const [width, height] of [[300, 320], [375, 485], [720, 910], [470, 250]]) {
+    const { scale, x, y } = fitStage(width, height);
+    assert.ok(scale > 0);
+    assert.ok(x >= -1e-6 && y >= -1e-6);
+    assert.ok(x + scale * stage.width <= width + 1e-6);
+    assert.ok(y + scale * stage.height <= height + 1e-6);
+  }
+});

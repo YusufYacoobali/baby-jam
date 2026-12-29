@@ -1,11 +1,14 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useFonts } from 'expo-font';
+import * as SplashScreen from 'expo-splash-screen';
 import { useEffect, useReducer, useState } from 'react';
-import { ActivityIndicator } from 'react-native';
+import { Image, StyleSheet, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { initialWindowMetrics, SafeAreaProvider } from 'react-native-safe-area-context';
 import { initialGame, play, readSave, saveKey, type Save } from './src/game/game';
 import { Kitchen } from './src/ui/Kitchen';
+
+void SplashScreen.preventAutoHideAsync().catch(() => {});
 
 function Session({ initial }: { initial: Save | null }) {
   const [game, dispatch] = useReducer(play, initial ?? readSave(null), initialGame);
@@ -26,20 +29,34 @@ function Session({ initial }: { initial: Save | null }) {
 }
 
 export default function App() {
-  const [fontsReady, fontError] = useFonts({ Nunito: require('./assets/Nunito-Bold.ttf') });
+  const [fontsReady, fontError] = useFonts({
+    Nunito: require('./assets/Nunito-Bold.ttf'),
+    Fredoka: require('./assets/Fredoka-Bold.ttf'),
+  });
   const [initial, setInitial] = useState<Save | null>();
 
   useEffect(() => {
     AsyncStorage.getItem(saveKey).then(readSave).then(setInitial).catch(() => setInitial(null));
   }, []);
 
+  const ready = initial !== undefined && (fontsReady || !!fontError);
+  useEffect(() => {
+    if (ready) void SplashScreen.hideAsync().catch(() => {});
+  }, [ready]);
+
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: '#91eada' }}>
-      <SafeAreaProvider>
-        {initial === undefined || (!fontsReady && !fontError)
-          ? <ActivityIndicator style={{ flex: 1 }} color="#361e24" />
-          : <Session initial={initial} />}
+      <SafeAreaProvider initialMetrics={initialWindowMetrics}>
+        {ready ? <Session initial={initial} /> : (
+          <View style={s.loading}>
+            <Image source={require('./assets/berry.png')} style={{ width: 204, height: 204 }} />
+          </View>
+        )}
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );
 }
+
+const s = StyleSheet.create({
+  loading: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+});

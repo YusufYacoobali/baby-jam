@@ -1,0 +1,92 @@
+// One coordinate system for the puppet, spoon, and their touch targets, in any safe area.
+export const stage = {
+  width: 360, height: 440,
+  toast: { x: 188, y: 174 },
+  spoon: { x: 193, y: 352 },
+  jar: { x: 8, y: 303, size: 129 },
+};
+export const mouth = { x: stage.toast.x, y: stage.toast.y + 27 };
+
+export type Point = { x: number; y: number };
+export type Target = 'outside' | 'spoon' | 'toast' | 'crown' | 'bubble' | number;
+export type Side = -1 | 1;
+
+export const curls = [
+  { x: -62, y: -92 }, { x: -28, y: -109 }, { x: 9, y: -98 }, { x: -24, y: -80 },
+];
+
+export function curlAt(p: Point) {
+  'worklet';
+  const x = p.x - stage.toast.x - 7; // resting tilt
+  const y = p.y - stage.toast.y;
+  let closest = 0;
+  let distance = Infinity;
+  for (let i = 0; i < curls.length; i++) {
+    const d = (x - curls[i].x) ** 2 + (y - curls[i].y) ** 2;
+    if (d < distance) {
+      closest = i;
+      distance = d;
+    }
+  }
+  return closest;
+}
+
+export function fitStage(width: number, height: number) {
+  const scale = Math.min(width / stage.width, height / stage.height);
+  return {
+    scale,
+    x: (width - stage.width * scale) / 2,
+    y: (height - stage.height * scale) / 2,
+  };
+}
+
+export function overToast({ x, y }: Point) {
+  'worklet';
+  const dx = Math.abs(x - stage.toast.x);
+  const dy = y - stage.toast.y;
+  return (dx < 124 && dy > -115 && dy < 118)
+    || (dx < 143 && dy > -7 && dy < 59) || (dx < 63 && dy > 96 && dy < 133);
+}
+
+export function bubblePoint(t: number) {
+  'worklet';
+  // A strand of breath pulls the bubble from the lips before it lifts off.
+  return {
+    x: mouth.x - 133 * (1 - (1 - t) ** 2),
+    y: mouth.y - 42 * t - 101 * t * t,
+  };
+}
+
+function near(p: Point, q: Point, radius: number) {
+  'worklet';
+  return (p.x - q.x) ** 2 + (p.y - q.y) ** 2 <= radius * radius;
+}
+
+// Fruit indices double as trait IDs. Hit regions extend beyond the artwork,
+// but adjacent traits still need separate targets on three-fruit faces.
+export function targetAt(p: Point, ids: number[], crowned: boolean, bubble: number, spoon: Point): Target {
+  'worklet';
+  const dx = p.x - stage.toast.x;
+  const x = Math.abs(dx);
+  const y = p.y - stage.toast.y;
+  if (bubble > 0.18 && near(p, bubblePoint(bubble), 52)) return 'bubble';
+  if (crowned && Math.abs(dx - 42) < 57 && y < -93 && y > -171) return 'crown';
+  if (ids.includes(3) && y < -63 && y > -148 && Math.abs(dx + 29) < 83) return 3;
+  if (ids.includes(5) && x > 81 && x < 163 && y < 15 && y > -91) return 5;
+  if (ids.includes(1) && x < 79 && y < -5 && y > -68) return 1;
+  if (ids.includes(0) && x > 37 && x < 87 && y > -7 && y < 51) return 0;
+  if (ids.includes(2) && x < 61 && y >= -12 && y < (ids.includes(4) ? 23 : 38)) return 2;
+  if (ids.includes(4) && x < 39 && y >= 0 && y < 64) return 4;
+  if (overToast(p)) return 'toast';
+  // The jar can feed Toast too. A tap on either prop sends the spoon flying.
+  if (p.x < stage.jar.x + stage.jar.size && p.y >= stage.jar.y - 8) return 'spoon';
+  const along = p.x - spoon.x;
+  if (along >= -56 && along < 173 && Math.abs(p.y - spoon.y - 0.3 * along) < 52) return 'spoon';
+  return 'outside';
+}
+
+export function shuffleIndex(current: number, length: number, roll: number) {
+  if (length <= 1) return 0;
+  const candidate = Math.floor(roll * (current === -1 ? length : length - 1));
+  return current === -1 || candidate < current ? candidate : candidate + 1;
+}

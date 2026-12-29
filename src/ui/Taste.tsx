@@ -1,0 +1,111 @@
+import { useEffect } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+import Animated, {
+  Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withTiming, type SharedValue,
+} from 'react-native-reanimated';
+import { heart, star } from '../../prototype/art.js';
+import { fruits, recipes, type Game } from '../game/game';
+import { Tasting } from '../toast/Tasting';
+import { Fruit, ink, Plank, Sprite } from './Art';
+import { Arrival, Glint, Toy } from './Motion';
+import type { ScreenProps } from './Rack';
+
+export function tastingLayout(width: number, height: number) {
+  const rack = Math.min(width * 0.27, height * 0.167);
+  const name = Math.min(width * 0.205, height * 0.142);
+  const space = height - rack - name;
+  const stage = Math.min(width * 1.27, space);
+  const spare = space - stage;
+  const top = spare * 0.46;
+  const table = top + stage * 0.56;
+  return { stage, top, name, rack, table };
+}
+
+function Confetti({ i, time, w }: { i: number; time: SharedValue<number>; w: number }) {
+  const diameter = w * (i % 4 ? 0.054 : 0.076);
+  const dx = (i % 2 ? 1 : -1) * w * (0.22 + (i * 0.27) % 0.38);
+  const dy = -(0.52 + (i * 0.17) % 0.58) * w;
+  const fly = useAnimatedStyle(() => {
+    const t = Math.min(1, Math.max(0, (time.value - i % 3 * 0.05) * 1.2));
+    return {
+      opacity: Math.sin(t * Math.PI),
+      transform: [
+        { translateX: dx * t * (2.14 - t) },
+        { translateY: dy * t * 2 + w * t * t * 1.92 },
+        { rotate: (t * (i % 2 ? 220 : -330)) + 'deg' },
+        { scale: Math.min(1, t * 5) },
+      ],
+    };
+  });
+  return (
+    <Animated.View style={[s.particle, fly]}>
+      <Sprite width={diameter} xml={i % 3 === 0 ? heart : star(i % 2 ? '#ffe349' : '#fffbd2')} />
+    </Animated.View>
+  );
+}
+
+function Celebrate({ width, y }: { width: number; y: number }) {
+  const clock = useSharedValue(0);
+  useEffect(() => {
+    clock.value = withDelay(80, withTiming(1, { duration: 1340, easing: Easing.linear }));
+  }, [clock]);
+  return (
+    <View style={{ position: 'absolute', top: y, left: width * 0.48 }} pointerEvents="none">
+      {Array.from({ length: 18 }, (_, i) => <Confetti key={i} i={i} time={clock} w={width} />)}
+    </View>
+  );
+}
+
+export function Taste({ game, layout, feedback, dispatch, height }: Omit<ScreenProps, 'game'> & {
+  game: Extract<Game, { screen: 'taste' }>; height: number;
+}) {
+  const { w } = layout;
+  const { top, stage, name, rack } = tastingLayout(w, height);
+  const { recipe, save, fresh, face } = game;
+  const reduced = useReducedMotion();
+  const size = Math.min(w * 0.157, rack * 0.8);
+  return (
+    <View style={{ width: w, height, alignItems: 'center' }}>
+      <Arrival from={40} scale={0.84} style={{ position: 'absolute', top }}>
+        <Tasting width={w} height={stage} recipe={recipe} texture={save.textures[recipe.key]}
+          initialFace={face} crowned={save.recent.length === recipes.length} onEffect={feedback}
+          onBite={() => dispatch({ type: 'bite' })} />
+      </Arrival>
+      <Arrival from={-10} delay={80} style={{ ...s.hanging, top: top + stage + 0.04 * name, height: name }}>
+        <View style={[s.tag, { paddingHorizontal: w * 0.049, height: name * 0.75, borderRadius: name * 0.38 }]}>
+          <Text style={[s.name, { fontSize: Math.min(w * 0.076, name * 0.52) }]}
+            accessibilityRole="header" accessibilityLiveRegion="polite"
+            adjustsFontSizeToFit numberOfLines={1} maxFontSizeMultiplier={1.15}>{recipe.name}</Text>
+          <Glint size={name * 0.37} style={{ top: -name * 0.1, left: -0.15 * name }} />
+          <Glint size={name * 0.27} color="#fffdbb" delay={500} style={{ bottom: -name * 0.08, right: -0.13 * name }} />
+        </View>
+      </Arrival>
+      <View style={[s.shelf, { bottom: 0, width: w, height: rack }]}>
+        <View style={s.picks}>
+          {fruits.map((fruit, id) => (
+            <Toy key={id} accessibilityLabel={'Pick ' + fruit.name} hitSlop={{ top: 8, bottom: 4 }}
+              style={{ width: w * 0.16, minHeight: 44, justifyContent: 'flex-end', alignItems: 'center' }}
+              onPress={() => {
+                feedback('pick', id);
+                dispatch({ type: 'fruit', id });
+              }}>
+              <Fruit id={id} happy={recipe.ids.includes(id)} size={size} />
+            </Toy>
+          ))}
+        </View>
+        <View pointerEvents="none" style={{ height: rack * 0.27 }}>
+          <Plank width={w * 0.98} />
+        </View>
+      </View>
+      {fresh && !reduced && <Celebrate width={w} y={top + stage * 0.62} />}
+    </View>
+  );
+}
+const s = StyleSheet.create({
+  hanging: { position: 'absolute', width: '100%' as const, alignItems: 'center', justifyContent: 'center' },
+  tag: { transform: [{ rotate: '-2deg' }], backgroundColor: '#fffae1', borderColor: ink, borderWidth: 3, justifyContent: 'center', boxShadow: '0 3px 0 #361e24,0 6px 0 #a4593b3b' },
+  name: { fontFamily: 'Fredoka', textAlign: 'center', includeFontPadding: false, color: ink, letterSpacing: -0.55 },
+  shelf: { position: 'absolute', alignItems: 'center', justifyContent: 'flex-end' },
+  picks: { flexDirection: 'row', alignItems: 'flex-end', zIndex: 1, marginBottom: -3 },
+  particle: { position: 'absolute' },
+});

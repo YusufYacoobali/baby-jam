@@ -1,0 +1,91 @@
+export type Point = { x: number; y: number };
+export type Seat = Point & { tilt: number; size: number };
+
+// The centres are shared by the artwork, hit targets and gesture worklets.
+// Each fruit rests on a different part of its 200 x 200 illustration.
+export const fruitBase = [0.476, 0.468, 0.466, 0.464, 0.432, 0.464];
+const angles = [4, -3, -5, 3, -8, 5];
+
+export function standLayout(width: number, height: number) {
+  const unit = Math.min(width, height / 1.345);
+  const size = unit * 0.292;
+  const bowlWidth = unit * 0.705;
+  const bottom = height - unit * 0.067;
+  const bowl = {
+    x: (width - bowlWidth) / 2,
+    y: bottom - bowlWidth * 0.57,
+    width: bowlWidth,
+    height: bowlWidth * 0.59,
+    bottom,
+    rimY: bottom - bowlWidth * 0.36,
+  };
+  const plankWidth = Math.min(width * 0.97, unit * 1.08);
+  const plankHeight = unit * 0.096;
+  const row = size * 0.95 + plankHeight;
+  const spare = bowl.y - bowlWidth * 0.11 - row * 2;
+  const shelves = [0, 1].map(i => ({
+    x: (width - plankWidth) / 2,
+    y: size * 0.95 + row * i + spare * (i ? 0.55 : 0.18),
+    width: plankWidth,
+    height: plankHeight,
+  }));
+  const slots: Seat[] = fruitBase.map((base, id) => ({
+    x: width / 2 + ((id % 3) - 1) * plankWidth * 0.319,
+    y: shelves[Math.floor(id / 3)].y - size * base + 0.012 * unit,
+    tilt: angles[id],
+    size,
+  }));
+  return { width, height, unit, bowl, shelves, slots };
+}
+
+export type Layout = ReturnType<typeof standLayout>;
+type Bowl = Layout['bowl'];
+
+/** Nest the middle fruit a little higher to keep all three faces visible. */
+export function inBowl(bowl: Bowl, index: number, count: number): Seat {
+  const step = index - (count - 1) / 2;
+  return {
+    x: bowl.x + bowl.width * (0.5 + step * (count === 3 ? 0.262 : 0.312)),
+    y: bowl.y + bowl.width * (count === 3 && index === 1 ? 0.061 : 0.13),
+    tilt: count === 1 ? -7 : step * (count === 3 ? 14 : 22),
+    size: bowl.width * (count === 3 ? 0.316 : count === 2 ? 0.35 : 0.38),
+  };
+}
+
+/** Credit a fuzzy drop at either rim as well as a drop on a face in the bowl. */
+export function canDrop(bowl: Bowl, x: number, y: number) {
+  'worklet';
+  return Math.abs(x - (bowl.x + bowl.width * 0.5)) <= bowl.width * 0.62 &&
+    y >= bowl.y - bowl.width * 0.13 &&
+    y <= bowl.bottom + bowl.width * 0.16;
+}
+
+export function pressedFruit(bowl: Bowl, ids: number[], x: number, y: number) {
+  let distance = Infinity;
+  let match: number | undefined;
+  ids.forEach((id, i) => {
+    const seat = inBowl(bowl, i, ids.length);
+    const d = Math.hypot(x - seat.x, y - seat.y);
+    if (d < seat.size * 0.59 && d < distance) {
+      match = id;
+      distance = d;
+    }
+  });
+  return match;
+}
+
+/** Leave a little space for the squash and for irregular shapes like lemon. */
+export function bumpedFruit(slots: Seat[], selected: number[], id: number, x: number, y: number) {
+  'worklet';
+  let nearest = -1;
+  let limit = slots[id].size * 0.79;
+  for (let i = 0; i < slots.length; i++) {
+    if (id === i || selected.includes(i)) continue;
+    const d = Math.hypot(x - slots[i].x, y - slots[i].y);
+    if (d < limit) {
+      nearest = i;
+      limit = d;
+    }
+  }
+  return nearest;
+}

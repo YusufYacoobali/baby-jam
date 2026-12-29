@@ -1,88 +1,64 @@
-import { Canvas, ImageSVG, Skia } from '@shopify/react-native-skia';
-import { useMemo } from 'react';
-import { bowl, fruitSVG, ink, jarShell, plank, star, wrap } from '../../prototype/art.js';
-import { fruits, type Recipe } from '../game/game';
+import { fromByteArray } from 'base64-js';
+import { Image } from 'expo-image';
+import { memo, useMemo } from 'react';
+import { fruitSVG, ink, plank, wrap } from '../../prototype/art.js';
+import type { Recipe, Texture } from '../game/game';
+import { jarArt } from './jarArt';
 
 export { ink };
 export const paper = '#fff9de';
-export const svg = (xml: string) => Skia.SVG.MakeFromString(xml);
-export const fruitArt = fruits.map((_, id) => ({
-  rest: svg(fruitSVG(id, 'rest')),
-  happy: svg(fruitSVG(id, 'happy')),
-  press: svg(fruitSVG(id, 'press')),
-}));
+const encoder = new TextEncoder();
 
-const wood = svg(plank);
-const shine = svg(star());
-const bowlBack = svg(bowl());
-const bowlFront = (filled: boolean) => {
-  // In the browser the two expressions are toggled with CSS. Skia needs one at a time.
-  const omit = filled ? 'normalLook' : 'tastyLook';
-  return svg(bowl(true).replace(new RegExp('<g class="' + omit + '">.*?</g>'), ''));
-};
-const empty = bowlFront(false);
-const smiling = bowlFront(true);
-
-export function Fruit({ id, size, happy }: { id: number; size: number; happy: boolean }) {
+// Static layered sprites use a decoded image cache instead of allocating a GPU
+// surface for each set of eyes, leaf and jar. Android Glide expects base64.
+export const Sprite = memo(function Sprite({ xml, width, height = width }: {
+  xml: string; width: number; height?: number;
+}) {
+  const source = useMemo(() => {
+    const portable = xml.replace(/(fill|stroke)="#([a-fA-F\d]{6})([a-fA-F\d]{2})"/g,
+      (_, part, color, alpha) => `${part}="#${color}" ${part}-opacity="${parseInt(alpha, 16) / 255}"`);
+    return { uri: 'data:image/svg+xml;base64,' + fromByteArray(encoder.encode(portable)) };
+  }, [xml]);
   return (
-    <Canvas pointerEvents="none" style={{ width: size, height: size }}>
-      <ImageSVG svg={happy ? fruitArt[id].happy : fruitArt[id].rest} width={size} height={size} />
-    </Canvas>
+    <Image source={source} contentFit="fill" style={{ width, height }} cachePolicy="memory"
+      accessible={false} alt="" aria-hidden pointerEvents="none" draggable={false} loading="eager" />
   );
-}
+});
+
+export const Fruit = memo(function Fruit({ id, size, happy = false }: { id: number; size: number; happy?: boolean }) {
+  return <Sprite xml={fruitSVG(id, happy ? 'happy' : 'rest')} width={size} />;
+});
 
 export function Plank({ width }: { width: number }) {
-  const height = width * 0.093;
-  return (
-    <Canvas pointerEvents="none" style={{ width, height }}>
-      <ImageSVG svg={wood} width={width} height={height} />
-    </Canvas>
+  return <Sprite xml={plank} width={width} height={width * 62 / 600} />;
+}
+
+export const Jar = memo(function Jar({ recipe, size, texture = 'chunky', mystery = false }: {
+  recipe?: Recipe; size: number; texture?: Texture; mystery?: boolean;
+}) {
+  const art = useMemo(() => jarArt(recipe, texture, mystery), [recipe, texture, mystery]);
+  return <Sprite xml={art} width={size} />;
+});
+
+function roundIcon(mark: string) {
+  return wrap(
+    '<circle cx="36" cy="38" r="31" fill="#713628" opacity=".24"/>' +
+    '<circle cx="36" cy="35" r="31" fill="#ffc383" stroke="' + ink + '" stroke-width="4"/>' +
+    '<circle cx="36" cy="33" r="28" fill="#fffbe0"/>' +
+    '<path d="M15 24Q18 16 26 14M33 12L34 12" stroke="#fff" stroke-width="4" fill="none"/>' + mark, '0 0 72 72'
   );
 }
 
-export function Bowl({ ids, width }: { ids: number[]; width: number }) {
-  const size = width * 0.31;
-  const box = { x: 0, y: width * 0.11, width, height: width * 0.59 };
-  return (
-    <Canvas pointerEvents="none" style={{ width, height: width * 0.7 }}>
-      <ImageSVG svg={bowlBack} {...box} />
-      {ids.map((id, i) => (
-        <ImageSVG key={id} svg={fruitArt[id].happy}
-          x={(width - size) / 2 + (i - (ids.length - 1) / 2) * width * 0.26}
-          y={i === 1 && ids.length === 3 ? 0 : width * 0.045} width={size} height={size} />
-      ))}
-      <ImageSVG svg={ids.length ? smiling : empty} {...box} />
-      <ImageSVG svg={shine} x={0} y={width * 0.1} width={width * 0.12} height={width * 0.12} />
-      <ImageSVG svg={shine} x={width * 0.9} y={width * 0.03} width={width * 0.09} height={width * 0.09} />
-    </Canvas>
-  );
+const speaker = '<path d="M15 30Q15 28 18 28H24L34 19Q37 17 37 21V48Q37 51 34 49L24 40H17Q15 40 15 38Z" fill="' + ink + '"/>';
+const waves = '<path d="M44 27Q50 34 44 41M50 20Q62 34 50 48" fill="none" stroke="' + ink + '" stroke-width="4.6"/>';
+const cross = '<path d="M45 28L56 40M56 28L45 40" stroke="#e93955" stroke-width="5.2"/>';
+const back = roundIcon('<path d="M36 18L20 34L36 50M24 34H52" fill="none" stroke="' + ink + '" stroke-width="7.5"/>');
+const soundOn = roundIcon(speaker + waves);
+const soundOff = roundIcon(speaker + cross);
+export function Speaker({ on, size = 48 }: { on: boolean; size?: number }) {
+  return <Sprite xml={on ? soundOn : soundOff} width={size} />;
 }
 
-export function Jar({ recipe, size }: { recipe?: Recipe; size: number }) {
-  const shell = useMemo(() => svg(jarShell(recipe?.color)), [recipe]);
-  const ids = recipe?.ids ?? [0];
-  const unit = size * (ids.length === 3 ? 0.2 : 0.245);
-  return (
-    <Canvas pointerEvents="none" style={{ width: size, height: size }}>
-      <ImageSVG svg={shell} width={size} height={size} />
-      {ids.map((id, i) => (
-        <ImageSVG key={id} svg={fruitArt[id].rest} width={unit} height={unit}
-          x={(size - unit * ids.length) / 2 + i * unit} y={size * 0.65 - unit / 2} />
-      ))}
-    </Canvas>
-  );
-}
-
-export function Speaker({ on }: { on: boolean }) {
-  const icon = useMemo(() => svg(wrap(
-    '<path fill="' + ink + '" d="M2 12H8L17 5V27L8 20H2Z"/>' +
-    '<path fill="none" stroke="' + ink + '" stroke-width="3" d="' +
-    (on ? 'M21 11Q26 16 21 21M25 6Q33 16 25 26' : 'M22 12L30 20M30 12L22 20') + '"/>',
-    '0 0 32 32'
-  )), [on]);
-  return (
-    <Canvas pointerEvents="none" style={{ width: 26, height: 26 }}>
-      <ImageSVG svg={icon} width={26} height={26} />
-    </Canvas>
-  );
+export function Back({ size }: { size: number }) {
+  return <Sprite xml={back} width={size} />;
 }
