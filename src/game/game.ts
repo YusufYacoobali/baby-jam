@@ -4,8 +4,21 @@ export { fruits, recipes };
 export type Recipe = (typeof recipes)[number];
 export type Collection = Record<string, number>;
 export type Texture = 'chunky' | 'silky';
+export const stickers = ['Fruit', 'Sun', 'Flower', 'Rainbow', 'Bunny', 'Star'] as const;
+export type JarLabel = { name: string; sticker: number };
+export const nameLimit = 16;
+
+export function cleanLabel(value: unknown): JarLabel {
+  const raw = value as Partial<JarLabel> | undefined;
+  const name = typeof raw?.name === 'string'
+    ? Array.from(raw.name.replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, ' ')
+      .replace(/\s+/g, ' ').trim()).slice(0, nameLimit).join('').trim() : '';
+  const sticker = raw?.sticker ?? 0;
+  return { name, sticker: Number.isInteger(sticker) && sticker >= 0 && sticker < stickers.length ? sticker : 0 };
+}
 export type Save = {
   jars: Collection;
+  labels?: Record<string, JarLabel>;
   textures: Record<string, Texture>;
   recent: string[];
   sound: boolean;
@@ -18,11 +31,13 @@ export function shelfKey(kitchenId: string) {
 }
 export const saveKey = shelfKey('orchard');
 
-type Counter = { screen: 'pick' } | { screen: 'taste'; recipe: Recipe; fresh: boolean; traitsActive: boolean };
+type Serving = { recipe: Recipe; fresh: boolean; traitsActive: boolean };
+type Counter = { screen: 'pick' } | ({ screen: 'taste' } & Serving);
 type Phase =
   | Counter
+  | ({ screen: 'label' } & Serving)
   | { screen: 'shelf'; previous: Counter }
-  | { screen: 'mash'; recipe: Recipe; initialId?: number; burst: number[]; texture: Texture };
+  | { screen: 'mash'; recipe: Recipe; initialId?: number; burst: number[]; texture: Texture; ready: boolean; pouring: boolean };
 
 export type Game = {
   selected: number[];
@@ -34,7 +49,8 @@ export type Action =
   | { type: 'fruit' | 'burst'; id: number }
   | { type: 'start'; id?: number }
   | { type: 'taste' | 'shuffle'; key: string }
-  | { type: 'sound' | 'silky' | 'collect' | 'shelf' | 'hint' | 'back' | 'bite' | 'remix' };
+  | { type: 'label'; label: JarLabel }
+  | { type: 'sound' | 'ready' | 'pour' | 'silky' | 'collect' | 'shelf' | 'hint' | 'back' | 'bite' | 'remix' | 'edit' };
 
 export function readSave(raw: string | null): Save {
   // Parse failures must reach the storage layer. Never silently replace an
@@ -45,11 +61,14 @@ export function readSave(raw: string | null): Save {
     throw new TypeError('Unrecognizable Baby Jam collection');
   }
   const jars: Collection = {};
+  const labels: Record<string, JarLabel> = {};
   const textures: Save['textures'] = {};
   for (const { key } of recipes) {
     const n = data?.jars?.[key];
     if (!Number.isSafeInteger(n) || n <= 0) continue;
     jars[key] = n;
+    const label = cleanLabel(data?.labels?.[key]);
+    if (label.name || label.sticker) labels[key] = label;
     textures[key] = data?.textures?.[key] === 'silky' ? 'silky' : 'chunky';
   }
   // Both the prototype (recent) and the first native build (no recent) work.
@@ -60,7 +79,8 @@ export function readSave(raw: string | null): Save {
     }
   }
   for (const { key } of recipes) if (jars[key]) order.add(key);
-  return { jars, textures, recent: [...order], sound: data?.sound !== false };
+  return { jars, textures, recent: [...order], sound: data?.sound !== false,
+    ...(Object.keys(labels).length ? { labels } : {}) };
 }
 
 export function initialGame(save: Save): Game {
@@ -91,7 +111,7 @@ function variation(recipe: Recipe, save: Save) {
 }
 
 export function canPour(game: Game) {
-  return game.screen === 'mash' && game.burst.length === game.recipe.ids.length;
+  return game.screen === 'mash' && game.ready && game.burst.length === game.recipe.ids.length;
 }
 
 export function play(state: Game, action: Action): Game {
@@ -120,16 +140,22 @@ export function play(state: Game, action: Action): Game {
       const recipe = blend(selected);
       if (!recipe) return state;
       const initialId = action.id !== undefined && selected.includes(action.id) ? action.id : undefined;
-      return { ...counter, screen: 'mash', recipe, initialId, burst: [], texture: 'chunky' };
+      return { ...counter, screen: 'mash', recipe, initialId, burst: [], texture: 'chunky', ready: false, pouring: false };
     }
     case 'burst':
       if (state.screen !== 'mash' || !selected.includes(action.id) || state.burst.includes(action.id)) return state;
       return { ...state, burst: [...state.burst, action.id] };
+    case 'ready':
+      if (state.screen !== 'mash' || state.ready || state.burst.length !== state.recipe.ids.length) return state;
+      return { ...state, ready: true };
+    case 'pour':
+      if (state.screen !== 'mash' || !canPour(state) || state.pouring) return state;
+      return { ...state, pouring: true };
     case 'silky':
-      return state.screen === 'mash' && canPour(state) && state.texture !== 'silky'
+      return state.screen === 'mash' && !state.pouring && canPour(state) && state.texture !== 'silky'
         ? { ...state, texture: 'silky' } : state;
     case 'collect': {
-      if (state.screen !== 'mash' || !canPour(state)) return state;
+      if (state.screen !== 'mash' || !state.pouring || !canPour(state)) return state;
       const { recipe, texture } = state;
       const { key } = recipe;
       const count = Math.min(Number.MAX_SAFE_INTEGER, (save.jars[key] ?? 0) + 1);
@@ -138,11 +164,24 @@ export function play(state: Game, action: Action): Game {
       const recent = [key, ...save.recent.filter(other => other !== key)];
       return {
         save: { ...save, jars, textures, recent }, selected: [], face,
-        screen: 'taste', recipe, fresh: true, traitsActive: false,
+        screen: 'label', recipe, fresh: true, traitsActive: false,
       };
     }
+    case 'edit':
+      return state.screen === 'taste' ? { ...state, screen: 'label', fresh: false } : state;
+    case 'label': {
+      if (state.screen !== 'label') return state;
+      const label = cleanLabel(action.label);
+      const key = state.recipe.key;
+      const old = save.labels?.[key] ?? { name: '', sticker: 0 };
+      if (old.name === label.name && old.sticker === label.sticker) return { ...state, screen: 'taste' };
+      const labels = { ...save.labels };
+      if (label.name || label.sticker) labels[key] = label;
+      else delete labels[key];
+      return { ...state, screen: 'taste', save: { ...save, labels: Object.keys(labels).length ? labels : undefined } };
+    }
     case 'shelf': {
-      if (state.screen === 'mash' || state.screen === 'shelf') return state;
+      if (state.screen !== 'pick' && state.screen !== 'taste') return state;
       const previous: Counter = state.screen === 'pick'
         ? { screen: 'pick' }
         : { screen: 'taste', recipe: state.recipe, fresh: false, traitsActive: state.traitsActive };
@@ -158,7 +197,7 @@ export function play(state: Game, action: Action): Game {
       if (state.screen !== 'taste' || (state.traitsActive && state.face === state.recipe)) return state;
       return { ...state, face: state.recipe, traitsActive: true };
     case 'shuffle': {
-      if (save.recent.length !== recipes.length || state.screen === 'shelf') return state;
+      if (save.recent.length !== recipes.length || state.screen === 'shelf' || state.screen === 'label') return state;
       const next = findRecipe(action.key);
       if (!next || !save.jars[next.key]) return state;
       return state.screen === 'taste'
@@ -180,6 +219,8 @@ export function play(state: Game, action: Action): Game {
       return { ...counter, screen: 'pick', hint: clue, selected: selected.filter(id => clue.ids.includes(id)) };
     }
     case 'back':
+      if (state.screen === 'mash' && state.pouring) return { ...state, pouring: false };
+      if (state.screen === 'label') return { ...state, screen: 'taste' };
       if (state.screen === 'shelf') return { ...counter, ...state.previous };
       return { ...counter, screen: 'pick' };
   }

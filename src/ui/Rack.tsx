@@ -46,6 +46,9 @@ export function Header({ game, dispatch, feedback, layout }: ScreenProps) {
     }
   }, [stretch, reduced, game.screen]);
   const goBack = () => { feedback('return'); dispatch({ type: 'back' }); };
+  const backLabel = game.screen === 'shelf' && game.previous.screen === 'taste' ? 'Back to Toast'
+    : game.screen === 'mash' && game.pouring ? 'Back to bowl'
+    : game.screen === 'label' ? (game.fresh ? 'Skip label' : 'Cancel label changes') : 'Back to fruit stand';
   return (
     <View style={[s.header, { width: w, top, height: header }]}>
       <Toy accessibilityRole="switch" accessibilityLabel="Sound" accessibilityState={{ checked: save.sound }} aria-checked={save.sound}
@@ -55,31 +58,33 @@ export function Header({ game, dispatch, feedback, layout }: ScreenProps) {
         }}>
         <Speaker on={save.sound} size={icon} />
       </Toy>
-      <Animated.View style={[s.logo, { width: logo, left: (w - logo) / 2 - w * 0.01 }, spring]}>
-        <Toy accessibilityLabel={hasShelf && screen === 'taste' ? 'Back to fruit stand' : 'Baby Jam'}
-          onPress={() => {
-            if (screen !== 'pick') goBack();
-            else {
-              feedback('boing', 4);
-              stretch.value = 1;
-              stretch.value = withSpring(0, { damping: 8, stiffness: 245 });
-            }
-          }}>
-          <Image source={require('../../prototype/art/baby.webp')} accessible={false} alt=""
-            contentFit="contain" draggable={false} style={{ width: logo, height: logo / 3 }} />
-        </Toy>
-      </Animated.View>
+      {!(game.screen === 'mash' && game.pouring) && (
+        <Animated.View style={[s.logo, { width: logo, left: (w - logo) / 2 - w * 0.01 }, spring]}>
+          <Toy accessibilityLabel={hasShelf && screen === 'taste' ? 'Back to fruit stand' : 'Baby Jam'}
+            onPress={() => {
+              if (screen !== 'pick') goBack();
+              else {
+                feedback('boing', 4);
+                stretch.value = 1;
+                stretch.value = withSpring(0, { damping: 8, stiffness: 245 });
+              }
+            }}>
+            <Image source={require('../../prototype/art/baby.webp')} accessible={false} alt=""
+              contentFit="contain" draggable={false} style={{ width: logo, height: logo / 3 }} />
+          </Toy>
+        </Animated.View>
+      )}
       {hasShelf ? (
         <Toy accessibilityLabel={`My jams, ${count} of ${recipes.length}`} style={{ width: shelfWidth }}
           onPress={() => { feedback('lift'); dispatch({ type: 'shelf' }); }} contentStyle={{ alignItems: 'center' }}>
-          <Jar size={jar} recipe={last} texture={save.textures[last.key]} />
+          <Jar size={jar} recipe={last} texture={save.textures[last.key]} label={save.labels?.[last.key]} />
           <View style={{ marginTop: -jar * 0.052 }}>
             <Sprite xml={tinyShelf} width={shelfWidth} height={shelfWidth * 0.22} />
           </View>
           <Glint size={shelfWidth * 0.25} style={{ right: 0, top: 1 }} />
         </Toy>
       ) : (
-        <Toy accessibilityLabel={game.screen === 'shelf' && game.previous.screen === 'taste' ? 'Back to Toast' : 'Back to fruit stand'}
+        <Toy accessibilityLabel={backLabel}
           style={{ marginRight: w * 0.024, minWidth: 44, minHeight: 44 }} onPress={goBack}>
           <Back size={icon} />
         </Toy>
@@ -141,7 +146,8 @@ export function Rack({ game, dispatch, layout, feedback, drag, onStart }: Screen
         style={{ position: 'absolute', left: w * 0.034, top: end - jar - foot * 0.07 }}
         contentStyle={{ alignItems: 'center' }} onPress={offer}>
         <Shadow width={jar * 0.9} />
-        <Jar size={jar} recipe={hint ? undefined : last} texture={last && save.textures[last.key]} mystery={!last && !hint} />
+        <Jar size={jar} recipe={hint ? undefined : last} texture={last && save.textures[last.key]} mystery={!last && !hint}
+          label={!hint && last ? save.labels?.[last.key] : undefined} />
         {hint && (
           <View style={{ position: 'absolute', top: jar * 0.538 }}>
             <Formula recipe={hint} chosen={selected} size={jar * (hint.ids.length === 3 ? 0.205 : 0.242)} />

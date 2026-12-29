@@ -66,6 +66,7 @@ function prepare(bank: Bank, name: Clip) {
     updateInterval: 5000, keepAudioSessionActive: true, allowsExternalPlayback: false,
   });
   player.shouldCorrectPitch = false;
+  if (name === 'pour') player.loop = true;
   const voice = { player, version: 0 };
   bank.set(name, voice);
   return voice;
@@ -259,7 +260,7 @@ export function useFeedback(enabled: boolean): Feedback {
         lastPop.current = now;
         count.current = (count.current + 1) % 6;
         return play(count.current % 2 ? 'pop' : 'pop2', 0.9 + count.current * 0.13, 0.36);
-      case 'pour': return play('pour', id ? 1.17 : 1, 0.74);
+      case 'pour': return play('pour', id ? 1.04 : 1, 0.6);
       case 'crunch': return play('crunch', 1.12, 0.69);
       case 'slurp': return play('slurp', 1.17, 0.76);
       default: return play(kind);

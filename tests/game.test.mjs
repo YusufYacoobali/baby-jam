@@ -45,8 +45,16 @@ test('each finished batch earns exactly one jar, even on repeated taps', () => {
       game = play(game, { type: 'burst', id });
       assert.equal(play(game, { type: 'burst', id }), game);
     }
+    assert.equal(canPour(game), false);
+    assert.equal(send(game, 'pour'), game);
+    game = send(game, 'ready');
     assert.equal(canPour(game), true);
+    assert.equal(send(game, 'collect'), game);
+    game = send(game, 'pour');
     game = send(game, 'collect');
+    assert.equal(game.screen, 'label');
+    assert.equal(send(game, 'collect'), game);
+    game = send(game, 'back');
     assert.equal(game.screen, 'taste');
     assert.equal(send(game, 'collect'), game);
     assert.deepEqual(game.save.jars, { '04': batch });
@@ -113,9 +121,45 @@ test('crown faces require the full shelf and only change Toast, never the jar', 
 function cook(game, ids, silky = false) {
   let batch = send(select(game, ...ids), 'start');
   for (const id of ids) batch = play(batch, { type: 'burst', id });
+  batch = send(batch, 'ready');
   if (silky) batch = send(batch, 'silky');
-  return send(batch, 'collect');
+  return send(send(send(batch, 'pour'), 'collect'), 'back');
 }
+
+test('leaving an unfinished pour restores the same bowl and never saves a jar', () => {
+  const bowl = send(select(fresh(), 4), 'start');
+  assert.equal(send(bowl, 'ready'), bowl);
+  const ready = send(play(bowl, { type: 'burst', id: 4 }), 'ready');
+  const pouring = send(ready, 'pour');
+  assert.equal(pouring.pouring, true);
+  assert.equal(send(pouring, 'silky'), pouring);
+  assert.deepEqual(send(pouring, 'back'), ready);
+  assert.equal(send(send(pouring, 'back'), 'collect').save.recent.length, 0);
+});
+
+test('stickers and names follow the recipe, can be edited on replay or cleared, and never earn another jar', () => {
+  let game = cook(fresh(), [0, 4]);
+  const label = { sticker: 3, name: '  My  rainbow\n jam  ' };
+  const apply = (g, label) => play(g, { type: 'label', label });
+  assert.equal(apply(game, label), game);
+  game = apply(send(game, 'edit'), label);
+  const saved = readSave(JSON.stringify(game.save));
+  assert.deepEqual(saved.labels, { '04': { sticker: 3, name: 'My rainbow jam' } });
+  assert.deepEqual(saved.jars, { '04': 1 });
+  game = cook(initialGame(saved), [4, 0], true);
+  assert.deepEqual(game.save.labels, saved.labels);
+  const edit = send(send(game, 'bite'), 'edit');
+  assert.equal(send(edit, 'shelf'), edit);
+  assert.equal(send(edit, 'back').traitsActive, true);
+  game = apply(edit, { sticker: 0, name: '' });
+  assert.equal(game.save.labels, undefined);
+  assert.deepEqual(game.save.jars, { '04': 2 });
+  assert.deepEqual(readSave(JSON.stringify(game.save)), readSave(JSON.stringify({ ...saved, jars: { '04': 2 },
+    textures: { '04': 'silky' }, labels: {} })));
+  assert.deepEqual(readSave(JSON.stringify({ jars: saved.jars, labels: {
+    1: label, '04': { sticker: 99, name: 'abcdefghijklmnopqr' },
+  } })).labels, { '04': { sticker: 0, name: 'abcdefghijklmnop' } });
+});
 
 test('returning from the pantry restores the active toys, selecting a jar offers a new bite', () => {
   const before = cook(fresh(), [0, 3, 4]);

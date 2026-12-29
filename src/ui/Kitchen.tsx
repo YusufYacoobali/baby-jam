@@ -4,17 +4,19 @@ import { BackHandler, StyleSheet, Text, useWindowDimensions, View } from 'react-
 import { useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Action, Game } from '../game/game';
+import { pourLayout } from '../game/pour';
 import { useFeedback } from '../game/useFeedback';
 import { StartPad, type MashEntry } from '../mash/StartPad';
 import { released } from '../stand/motion';
 import { ink, paper } from './Art';
+import { Label } from './Label';
 import { Pantry } from './Pantry';
 import { MashStation } from './Pour';
 import { Header, Rack } from './Rack';
 import { Room } from './Room';
 import { standLayout } from './Stand';
 import { Taste, tastingLayout } from './Taste';
-import { kitchenLayout } from './layout';
+import { kitchenLayout, labelLayout } from './layout';
 
 type Props = { game: Game; dispatch: Dispatch<Action>; offline: boolean };
 
@@ -28,12 +30,14 @@ export function Kitchen({ game, dispatch, offline }: Props) {
   const { w, y } = layout;
   const room = usable - y;
   const rack = standLayout(w, layout.stand);
-  const counter = screen === 'mash' ? layout.header * 1.52
+  const counter = screen === 'mash' ? (game.pouring ? y + pourLayout(w, room).counter : layout.header * 1.52)
+    : screen === 'label' ? y + labelLayout(w, room).counter
     : screen === 'taste' ? y + tastingLayout(w, room).table
     : y + rack.bowl.rimY + w * 0.023;
   const props = { game, dispatch, feedback, layout };
   const drag = useSharedValue(released);
   const [entry, setEntry] = useState<MashEntry>();
+  const [mode, setMode] = useState<0 | 1 | 2>(0);
   const start = (id = game.selected[0], touch?: MashEntry) => {
     setEntry(touch);
     feedback('start');
@@ -64,7 +68,8 @@ export function Kitchen({ game, dispatch, offline }: Props) {
         {game.screen === 'pick' ? <Rack {...props} drag={drag} onStart={start} /> : (
           <View collapsable={false} style={{ position: 'absolute', zIndex: 3, top: y, width: w, height: room }}>
             {game.screen === 'mash' && <MashStation {...props} game={game} height={room} entry={entry} />}
-            {game.screen === 'taste' && <Taste {...props} game={game} height={room} />}
+            {game.screen === 'label' && <Label {...props} game={game} height={room} />}
+            {game.screen === 'taste' && <Taste {...props} game={game} height={room} mode={mode} onMode={setMode} />}
             {game.screen === 'shelf' && <Pantry {...props} height={room} />}
           </View>
         )}

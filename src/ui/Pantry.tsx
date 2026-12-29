@@ -8,6 +8,7 @@ import { back, napkin, smiling } from '../stand/art';
 import { Toast } from '../toast/Toast';
 import { Fruit, ink, Jar, paper, Sprite } from './Art';
 import { Arrival, Glint, Shadow, Toy } from './Motion';
+import { fittedName } from './layout';
 import type { ScreenProps } from './Rack';
 import { check, littlePlus, shelfBack, trail, valance } from './pantryArt';
 import { littleCrown } from './props';
@@ -36,10 +37,12 @@ function Tile({ game: { save }, dispatch, feedback, recipe, width }: ScreenProps
   recipe: Recipe; width: number;
 }) {
   const count = save.jars[recipe.key];
+  const label = save.labels?.[recipe.key];
+  const title = label?.name || recipe.name;
   const size = width * 0.86;
   const texture = save.textures[recipe.key];
   return (
-    <Toy accessibilityLabel={`Taste ${recipe.name}, ${texture}, ${count} ${count === 1 ? 'jar' : 'jars'}`}
+    <Toy accessibilityLabel={`Taste ${label?.name ? label.name + ', ' : ''}${recipe.name}, ${texture}, ${count} ${count === 1 ? 'jar' : 'jars'}`}
       style={{ width, height: width * 1.12 }} contentStyle={{ alignItems: 'center' }}
       onPress={() => {
         feedback('pick', recipe.ids[0]);
@@ -47,7 +50,7 @@ function Tile({ game: { save }, dispatch, feedback, recipe, width }: ScreenProps
       }}>
       <View>
         <Shadow width={size * 0.87} />
-        <Jar size={size} recipe={recipe} texture={texture} />
+        <Jar size={size} recipe={recipe} texture={texture} label={label} />
         {count > 1 && (
           <View style={[s.count, { borderRadius: size * 0.17, height: size * 0.29, minWidth: size * 0.29 }]}>
             <Text style={[s.label, { fontSize: size * 0.155 }]} numberOfLines={1} maxFontSizeMultiplier={1.15}>
@@ -57,8 +60,8 @@ function Tile({ game: { save }, dispatch, feedback, recipe, width }: ScreenProps
         )}
       </View>
       <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} maxFontSizeMultiplier={1.08}
-        style={[s.name, { width: width * 0.99, fontSize: width * 0.123, marginTop: width * 0.028 }]}>
-        {recipe.name}
+        style={[s.name, { width: width * 0.99, fontSize: fittedName(title, width * 0.98, width * 0.123), marginTop: width * 0.028 }]}>
+        {title}
       </Text>
     </Toy>
   );

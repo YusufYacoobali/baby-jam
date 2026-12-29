@@ -18,6 +18,23 @@ export function kitchenLayout(width: number, height: number) {
 
 export type KitchenLayout = ReturnType<typeof kitchenLayout>;
 
+// Native Text can automatically shrink a label. Web needs a starting size
+// that accounts for the wide capitals and narrow letters in Fredoka.
+export function fittedName(text: string, width: number, max: number) {
+  let units = 0;
+  for (const char of text) {
+    units += /[ iljI.,!']/.test(char) ? 0.32 : /[MWmw]/.test(char) ? 0.89
+      : /[A-Z]/.test(char) ? 0.69 : /[a-z0-9]/.test(char) ? 0.56 : 1;
+  }
+  return Math.min(max, width / Math.max(units, 1));
+}
+
+export function labelLayout(w: number, height: number) {
+  const jar = Math.min(w * 0.84, height * 0.46);
+  const centerY = height * 0.258;
+  return { jar, centerY, counter: centerY + jar * 0.19 };
+}
+
 export function mashLayout(w: number, height: number) {
   const size = Math.min(w, height * 0.642);
   const jar = Math.min(w * 0.41, height * 0.255);

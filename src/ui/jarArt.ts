@@ -71,5 +71,5 @@ export const gleam = wrap(shine);
 export const lidArt = (color: string) => wrap(lid(color));
 export const jamArt = (recipe: Recipe, texture: Texture) => wrap(jam(recipe, texture));
 export const labelArt = (recipe?: Recipe) => wrap(label(recipe));
-export const jarArt = (recipe?: Recipe, texture: Texture = 'chunky', mystery = false) =>
-  wrap(glass + (recipe ? jam(recipe, texture) : '') + shine + label(recipe, mystery) + lid(recipe?.color ?? '#e6b282'));
+export const jarArt = (recipe?: Recipe, texture: Texture = 'chunky', mystery = false, custom = false) =>
+  wrap(glass + (recipe ? jam(recipe, texture) : '') + shine + label(custom ? undefined : recipe, mystery) + lid(recipe?.color ?? '#e6b282'));

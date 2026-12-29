@@ -1,9 +1,12 @@
 import { fromByteArray } from 'base64-js';
 import { Image } from 'expo-image';
 import { memo, useMemo } from 'react';
+import { Text, View } from 'react-native';
 import { fruitSVG, ink, plank, wrap } from '../../prototype/art.js';
-import type { Recipe, Texture } from '../game/game';
+import type { JarLabel, Recipe, Texture } from '../game/game';
 import { jarArt } from './jarArt';
+import { fittedName } from './layout';
+import { stickerArt } from './stickers';
 
 export { ink };
 export const paper = '#fff9de';
@@ -33,11 +36,28 @@ export function Plank({ width }: { width: number }) {
   return <Sprite xml={plank} width={width} height={width * 62 / 600} />;
 }
 
-export const Jar = memo(function Jar({ recipe, size, texture = 'chunky', mystery = false }: {
-  recipe?: Recipe; size: number; texture?: Texture; mystery?: boolean;
+export const Jar = memo(function Jar({ recipe, size, texture = 'chunky', mystery = false, label }: {
+  recipe?: Recipe; size: number; texture?: Texture; mystery?: boolean; label?: JarLabel;
 }) {
-  const art = useMemo(() => jarArt(recipe, texture, mystery), [recipe, texture, mystery]);
-  return <Sprite xml={art} width={size} />;
+  const custom = !!(label?.sticker || label?.name);
+  const art = useMemo(() => jarArt(recipe, texture, mystery, custom), [recipe, texture, mystery, custom]);
+  if (!recipe || !custom || !label) return <Sprite xml={art} width={size} />;
+  const title = size >= 145 ? label.name : '';
+  const picture = stickerArt(label.sticker, recipe.ids[0]);
+  // Never interpolate a player's text into SVG. Use the system font fallback
+  // for scripts our display face doesn't cover and for emoji.
+  return (
+    <View pointerEvents="none" style={{ width: size, height: size }}>
+      <Sprite xml={art} width={size} />
+      <View style={{ position: 'absolute', left: size * 0.2, top: size * 0.54, width: size * 0.6, height: size * 0.235,
+        flexDirection: 'row', gap: size * 0.012, alignItems: 'center', justifyContent: 'center' }}>
+        <Sprite xml={picture} width={size * (title ? 0.165 : 0.239)} />
+        {!!title && <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5} maxFontSizeMultiplier={1}
+          style={{ flexShrink: 1, fontFamily: 'Fredoka', color: ink, textAlign: 'center', includeFontPadding: false,
+            fontSize: fittedName(title, size * 0.415, size * 0.122) }}>{title}</Text>}
+      </View>
+    </View>
+  );
 });
 
 function roundIcon(mark: string) {

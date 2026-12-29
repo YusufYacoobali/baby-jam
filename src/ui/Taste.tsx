@@ -1,26 +1,28 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Animated, {
   Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withTiming, type SharedValue,
 } from 'react-native-reanimated';
-import { heart, star } from '../../prototype/art.js';
+import { star } from '../../prototype/art.js';
 import { fruits, recipes, type Game } from '../game/game';
 import { Tasting } from '../toast/Tasting';
 import { Fruit, ink, Plank, Sprite } from './Art';
 import { Arrival, Glint, Toy } from './Motion';
 import type { ScreenProps } from './Rack';
-import { mashLayout } from './layout';
+import { fittedName, labelLayout } from './layout';
 import { repeatArt } from './props';
+import { activities, pencilArt } from './stickers';
 
 export function tastingLayout(width: number, height: number) {
   const rack = Math.min(width * 0.283, height * 0.172);
   const name = Math.min(width * 0.205, height * 0.142);
-  const space = height - rack - name;
+  const tools = Math.max(52, Math.min(width * 0.202, height * 0.116));
+  const space = height - rack - name - tools;
   const stage = Math.min(width * 1.27, space);
   const spare = space - stage;
-  const top = spare * 0.46;
+  const top = tools + spare * 0.46;
   const table = top + stage * 0.56;
-  return { stage, top, name, rack, table };
+  return { stage, top, name, rack, table, tools };
 }
 
 function Confetti({ i, time, w }: { i: number; time: SharedValue<number>; w: number }) {
@@ -41,7 +43,7 @@ function Confetti({ i, time, w }: { i: number; time: SharedValue<number>; w: num
   });
   return (
     <Animated.View style={[s.particle, fly]}>
-      <Sprite width={diameter} xml={i % 3 === 0 ? heart : star(i % 2 ? '#ffe349' : '#fffbd2')} />
+      <Sprite width={diameter} xml={star(['#ffe349', '#fffbd2', '#fc7baa', '#9fe8ff'][i % 4])} />
     </Animated.View>
   );
 }
@@ -58,13 +60,19 @@ function Celebrate({ width, y, discovery }: { width: number; y: number; discover
   );
 }
 
-export function Taste({ game, layout, feedback, dispatch, height }: Omit<ScreenProps, 'game'> & {
+export function Taste({ game, layout, feedback, dispatch, height, mode, onMode }: Omit<ScreenProps, 'game'> & {
   game: Extract<Game, { screen: 'taste' }>; height: number;
+  mode: 0 | 1 | 2; onMode: (mode: 0 | 1 | 2) => void;
 }) {
   const { w } = layout;
-  const { top, stage, name, rack } = tastingLayout(w, height);
-  const { jar, jarTop } = mashLayout(w, height);
+  const { top, stage, name, rack, tools } = tastingLayout(w, height);
+  const { jar, centerY } = labelLayout(w, height);
   const { recipe, save, fresh, face } = game;
+  const label = save.labels?.[recipe.key];
+  const title = label?.name || recipe.name;
+  const [modePress, setModePress] = useState(0);
+  const tool = Math.max(44, tools * 0.758);
+  const edit = Math.max(44, name * 0.75);
   const crowned = save.recent.length === recipes.length;
   const reduced = useReducedMotion();
   const plank = w * 0.98;
@@ -79,23 +87,42 @@ export function Taste({ game, layout, feedback, dispatch, height }: Omit<ScreenP
     <View style={{ width: w, height, alignItems: 'center' }}>
       <View style={{ position: 'absolute', top }}>
         <Tasting width={w} height={stage} recipe={recipe} texture={save.textures[recipe.key]}
-          jarStart={fresh ? { x: w / 2, y: jarTop + jar / 2 - top, size: jar } : undefined}
+          jarStart={fresh ? { x: w / 2, y: centerY - top, size: jar } : undefined}
+          label={label} mode={mode} modePress={modePress}
           initialFace={face} traitsActive={game.traitsActive} crowned={crowned}
           newCrown={crowned && fresh && save.jars[recipe.key] === 1} onEffect={feedback}
           onShuffle={next => dispatch({ type: 'shuffle', key: next.key })}
           onBite={() => dispatch({ type: 'bite' })} />
       </View>
+      <Arrival from={-12} delay={fresh ? 380 : 75}
+        style={{ ...s.hanging, top: (top - tools) * 0.5, height: tools, gap: w * 0.038 }}>
+        {activities.map(({ id, name: title, hint, xml }) => (
+          <Toy key={id} accessibilityLabel={title} accessibilityHint={hint}
+            accessibilityState={{ selected: mode === id }} aria-pressed={mode === id}
+            onPress={() => { feedback('pick', id); setModePress(n => n + 1); onMode(id); }}
+            contentStyle={{ ...s.tag, width: tool, height: tool, borderRadius: tool / 2,
+              backgroundColor: mode === id ? '#ffda40' : '#fffbe3' }}>
+            <Sprite xml={xml} width={tool * 0.737} />
+            {mode === id && <Glint size={tool * 0.42} style={{ top: -tool * 0.128, right: -tool * 0.132 }} />}
+          </Toy>
+        ))}
+      </Arrival>
       <Arrival from={-10} delay={fresh ? 335 : 80} style={{ ...s.hanging, top: top + stage + 0.04 * name, height: name }}>
         <Toy accessibilityLabel={'Mix ' + recipe.name + ' again'} accessibilityLiveRegion="polite"
           accessibilityHint="Put these fruits back in the bowl to make another batch"
           onPress={() => { feedback('lift', 2); dispatch({ type: 'remix' }); }}
-          style={{ minHeight: 44, justifyContent: 'center', maxWidth: w * 0.91 }}
+          style={{ minHeight: 44, justifyContent: 'center', maxWidth: w * 0.905 - edit }}
           contentStyle={{ ...s.tag, paddingHorizontal: w * 0.049, gap: w * 0.025, height: name * 0.75, borderRadius: name * 0.38 }}>
           <Sprite xml={repeatArt} width={arrow} />
-          <Text style={[s.name, { fontSize: Math.min(w * 0.074, name * 0.48) }]}
-            adjustsFontSizeToFit numberOfLines={1} maxFontSizeMultiplier={1.15}>{recipe.name}</Text>
+          <Text style={[s.name, { fontSize: fittedName(title, w * 0.774 - edit - arrow - 6, Math.min(w * 0.074, name * 0.48)) }]}
+            adjustsFontSizeToFit numberOfLines={1} maxFontSizeMultiplier={1.15}>{title}</Text>
           <Glint size={name * 0.37} style={{ top: -name * 0.1, left: -0.15 * name }} />
           <Glint size={name * 0.27} color="#fffdbb" delay={500} style={{ bottom: -name * 0.08, right: -0.13 * name }} />
+        </Toy>
+        <Toy accessibilityLabel="Edit jar label" style={{ marginLeft: w * 0.037 }}
+          onPress={() => { feedback('lift'); dispatch({ type: 'edit' }); }}
+          contentStyle={{ ...s.tag, width: edit, height: edit, borderRadius: edit / 2, backgroundColor: '#ffe47b' }}>
+          <Sprite xml={pencilArt} width={edit * 0.667} />
         </Toy>
       </Arrival>
       <Arrival delay={fresh ? 205 : 0} from={rack * 0.54} scale={0.97}
@@ -121,7 +148,7 @@ export function Taste({ game, layout, feedback, dispatch, height }: Omit<ScreenP
   );
 }
 const s = StyleSheet.create({
-  hanging: { position: 'absolute', width: '100%' as const, alignItems: 'center', justifyContent: 'center' },
+  hanging: { position: 'absolute', width: '100%' as const, flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
   tag: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fffae1', borderColor: ink, borderWidth: 3, justifyContent: 'center', boxShadow: '0 3px 0 #361e24,0 6px 0 #a4593b3b' },
   name: { flexShrink: 1, fontFamily: 'Fredoka', textAlign: 'center', includeFontPadding: false, color: ink, letterSpacing: -0.55 },
   shelf: { position: 'absolute', alignItems: 'center', justifyContent: 'flex-end' },
