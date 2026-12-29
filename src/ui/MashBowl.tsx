@@ -106,11 +106,12 @@ function Bowl(props: Props) {
       if (quiet && reduced && drawnAt.value - state.touched > 3 &&
         (state.smoothAt < 0 || (state.bubbles.length === 7 && state.bubbles[6].born <= drawnAt.value))) return;
     }
-    const previous = frame.value;
+    // A native Canvas commit can still be reading the old picture on the
+    // JS thread. Let Skia release it when both runtimes drop their references.
+    // CanvasKit's listener draws synchronously, so its WASM handle can go now.
+    const previous = web ? frame.value : undefined;
     frame.value = draw(state, art, color, pour, !separatePlate);
-    // The first native picture belongs to the JS thread. Its wrapper
-    // schedules release there. Later ones are created and retired here.
-    if (web || drawnAt.value >= 0) previous.dispose();
+    previous?.dispose();
     drawnAt.value = state.time;
     drawnPour.value = pour;
   }, [art, bowl, color, disabled, drawnAt, drawnPour, emit, entry, frame, pourProgress, reduced, scale]));
