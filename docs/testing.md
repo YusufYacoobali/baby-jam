@@ -1,0 +1,60 @@
+# Testing Baby Jam
+
+## Automated checks
+
+Use Node 24 and run from the project root. `npm run check` covers the reducer, save recovery, gestures, pour timing, fruit simulation, touch geometry and Toast's features. `npm run bundle` includes Hermes compilation for iOS and Android.
+
+```sh
+npm ci
+npm run check
+npm run bundle -- --max-workers 2
+```
+
+The optional interaction checks require Python 3.10+ and Playwright 1.45+ with Chromium. Run in a virtual environment. They launch a local server on an ephemeral loopback port and use fresh browser profiles.
+
+```sh
+python3 -m pip install playwright
+python3 -m playwright install chromium
+npm run bundle:web
+python3 scripts/smoke_touch.py
+python3 scripts/smoke_touch.py --compact
+python3 scripts/smoke_kitchen.py --full
+python3 scripts/smoke_audio.py
+```
+
+- **Touch** uses browser touch input and a controlled clock. It tests a second finger during a drag, a hold through the zoom, a lemon rub, swirling, interrupting a pour, duplicate taps, feeding, popping and playing with Toast after returning from the pantry. `--compact` uses 320 × 548 and reduced motion.
+- **Kitchen** uses the public controls, including keyboard activation. It makes chunky and silky Pink Lemonade, checks the grape hint, then makes Disco Punch. `--full` adds the remaining 39 flavours, checks the oldest jars, reloads and shuffles the crown.
+- **Audio** observes browser media playback, tests mute, the room loop, backgrounding and interruptions, simulates failed storage reads and writes, and checks a replay leaves the jar count unchanged.
+
+Pass `--snapshots <directory>` to save screenshots or `--build <directory>` for a different static export. Keep captures outside the source tree. A controlled clock tests timing logic and cannot measure phone frame rate.
+
+## On each phone
+
+Use an installed release build on an iPhone and an older Android phone. Note the model, OS, app commit, display size, motion and sound settings. Check the notch, camera cutout, home indicator and bottom gesture area. Repeat once with taps only and once with system Reduce Motion or Remove Animations enabled before launch.
+
+| Check | Expected |
+| --- | --- |
+| First launch | The kitchen opens directly. All six fruit, bowl, spoon, Toast and shelf are visible. No microphone or photo permission is requested. |
+| Pick and return | Drag slowly, reverse near a neighbour, drop at the rim, then tap the empty spot. A fourth fruit cannot replace another. Touching the bowl with a second finger during a drag doesn't start a mash. |
+| First press | Hold a fruit through the zoom for about 0.4 seconds. It bursts with one soft haptic on supported phones. A quick lift leaves a smaller dent. |
+| Swirl | Rub or tap each fruit. A fast stroke pops every piece it crosses. Keep stirring until smooth, then pop bubbles. The last mash stroke can't start pouring. |
+| Sticky pour | Lift partway through a hold. The stream snaps and waits. Tap twice to finish. The lid clicks once. Repeat the same mix in reverse order with a different texture. |
+| Feed | Drag the handle to Toast, then try a tap. Crunch and slurp match the texture. For Pink Lemonade, tap the lips and pop the heart. Tap the cheeks. Try every other feature in the [fruit table](../README.md#things-to-try). |
+| Pantry | One Pink Lemonade tile should show ×2 and the newest texture. Taste again and check counts. Return to Toast from the pantry and play with the face. The sparkling jar reveals a missing combination. |
+| Audio and saves | Mute mid-pour. Switch apps, return, finish, close and reopen in airplane mode. Counts, textures and mute persist. Unmute. Backgrounding should stop sound and returning should leave a single quiet room loop. |
+| Accessibility | With VoiceOver or TalkBack, follow a mystery recipe, activate the bowl repeatedly, pour, feed, try the face actions and return from the pantry. Verify the announcement names the remaining fruit. |
+| Frame pacing | Use Xcode Instruments or Android Studio's system trace while rubbing the three-fruit bowl, pouring and scrolling a full shelf. Aim for 60 fps on 60 Hz screens. Repeat several batches and look for growing memory use or audio stutter. |
+
+## First-play observations
+
+With a parent present and permission, let five children who cannot yet read try one at a time. Open on a fresh shelf. Avoid pointing or demonstrating. Stop if the player wants to stop. Use anonymous checkmarks and brief notes. No in-app recording or tracking is needed.
+
+| Player | Picks and starts squishing within 10 s | First lid click, seconds | Tries a different mix within 2 min | What caught their attention or stopped them? |
+| --- | --- | --- | --- | --- |
+| A | | | | |
+| B | | | | |
+| C | | | | |
+| D | | | | |
+| E | | | | |
+
+Targets from the design plan are four of five starting a mash within ten seconds and three of five trying a different mix within two minutes. A first jar in about twenty seconds is a design aim. Let anyone who enjoys stirring keep playing. The table is blank pending a supervised playtest.

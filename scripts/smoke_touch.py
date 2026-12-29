@@ -1,0 +1,207 @@
+"""Exercise a real touch playthrough of an Expo web build in mobile Chromium.
+
+Run after npm run bundle:web. The clock controls animation time so a slow CI
+host cannot turn a brief tap into a long press. No game state is injected.
+"""
+import argparse
+from datetime import datetime, timedelta, timezone
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+import math
+from pathlib import Path
+import shutil
+from threading import Thread
+from time import monotonic
+
+from playwright.sync_api import sync_playwright
+
+
+class Handler(SimpleHTTPRequestHandler):
+    def log_message(self, *_):
+        pass
+
+
+def play(page, origin, snapshots):
+    session = page.context.new_cdp_session(page)
+    errors = []
+    page.on('pageerror', lambda exc: errors.append(str(exc)))
+    page.on('response', lambda r: errors.append(r.url) if r.status >= 400 else None)
+    # Observe the sounds produced by contacts, leaving actual audio playback intact.
+    page.add_init_script("""
+        window.cues = []
+        const play = HTMLMediaElement.prototype.play
+        HTMLMediaElement.prototype.play = function () {
+            cues.push(new URL(this.src).pathname.split('/').pop().split('.')[0])
+            return play.apply(this, arguments)
+        }
+    """)
+    start = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    page.clock.install(time=start)
+    page.clock.pause_at(start + timedelta(seconds=1))
+    page.goto(origin, timeout=60000)
+    advance = page.clock.run_for
+
+    def see(label):
+        end = monotonic() + 25
+        while monotonic() < end:
+            control = page.get_by_label(label, exact=True)
+            if control.count() and control.is_visible():
+                return control.bounding_box()
+            assert not errors, errors
+            advance(48)
+            page.wait_for_timeout(25)
+        raise AssertionError(f'Missing {label}: {page.locator("body").aria_snapshot()}')
+
+    def point(label, x=0.5, y=0.5):
+        b = see(label)
+        return b['x'] + b['width'] * x, b['y'] + b['height'] * y
+
+    def touch(kind, *points):
+        session.send('Input.dispatchTouchEvent', {
+            'type': 'touch' + kind,
+            'touchPoints': [dict(x=x, y=y, id=i + 1) for i, (x, y) in enumerate(points)]
+        })
+
+    def press(p, duration=80):
+        touch('Start', p)
+        advance(duration)
+        touch('End')
+        advance(96)
+
+    def drag(a, b, lift=True):
+        touch('Start', a)
+        for n in range(1, 13):
+            advance(24)
+            touch('Move', tuple(x + (y - x) * n / 12 for x, y in zip(a, b)))
+        if lift:
+            touch('End')
+            advance(400)
+
+    def photo(name):
+        if snapshots:
+            page.screenshot(path=snapshots / (name + '.png'))
+
+    def collection():
+        return page.evaluate("JSON.parse(localStorage.getItem('baby-jam.v1'))?.jars ?? {}")
+
+    def count(name):
+        return page.evaluate('name => cues.filter(c => c === name).length', name)
+
+    see('Empty bowl')
+    advance(640)
+    drag(point('Strawberry'), point('Empty bowl'))
+    drop = point('Start mashing', .7, .4)
+    drag(point('Lemon'), drop, lift=False)
+    # One finger holds the lemon while another tries to squash the strawberry.
+    touch('Start', drop, point('Start mashing', .28, .45))
+    advance(480)
+    assert page.get_by_label('Start mashing', exact=True).count() == 1
+    assert not page.get_by_label('Squish the fruit', exact=True).count()
+    touch('End')
+    advance(520)
+    for fruit in ['Strawberry', 'Lemon']:
+        assert page.get_by_label(fruit, exact=True).get_attribute('aria-pressed') == 'true'
+    photo('01-bowl')
+    print('PASS  Two-finger drag leaves both fruits on the counter until a fresh touch')
+
+    press(point('Start mashing', .345, .36), 520)
+    b = see('Squish the fruit')
+    assert count('burst') == 1 and count('splat') == 0
+    assert not page.get_by_label('Pour jam', exact=True).count()
+    photo('02-squish')
+
+    def mash(x, y):
+        return b['x'] + b['width'] * x / 640, b['y'] + b['height'] * y / 640
+
+    drag(mash(380, 245), mash(523, 286))
+    see('Pop jam pieces')
+    assert count('splat') == 1
+    print('PASS  The first hold survives the zoom, and rubbing the lemon unlocks the jar')
+
+    # Sweep through the pieces until the silky bubble target appears.
+    touch('Start', mash(455, 320))
+    for i in range(1, 97):
+        angle = i * math.pi / 12
+        touch('Move', mash(320 + 135 * math.cos(angle), 320 + 135 * math.sin(angle)))
+        advance(22)
+        if i % 24 == 0 and page.get_by_label('Pop bubbles', exact=True).count():
+            break
+    touch('End')
+    advance(420)
+    see('Pop bubbles')
+    photo('03-silky')
+    jar = point('Pour jam')
+    press(jar, 620)
+    advance(1500)
+    assert not collection(), 'Lifting after a hold should pause the pour'
+    see('Pour jam')
+    photo('04-snap')
+    press(jar)
+    press(jar)
+    advance(1650)
+    stage = see('Feed Toast Pink Lemonade')
+    assert collection() == {'04': 1} and count('lid') == 1
+    assert page.evaluate("JSON.parse(localStorage.getItem('baby-jam.v1')).textures['04']") == 'silky'
+    print('PASS  Swirl, pause, resume and double tap give one silky jar and one lid click')
+
+    scale = min(stage['width'] / 360, stage['height'] / 440)
+
+    def taste(x, y):
+        return (stage['x'] + stage['width'] / 2 + (x - 180) * scale,
+                stage['y'] + stage['height'] / 2 + (y - 220) * scale)
+
+    drag(taste(270, 385), taste(265, 238))
+    advance(1900)
+    assert count('slurp') == 1 and count('crunch') == 0
+    photo('05-heart')
+    pops = count('pop')
+    press(taste(55, 58))
+    advance(480)
+    assert count('pop') == pops + 1
+    press(point('My jams, 1 of 41'))
+    advance(420)
+    see('Taste Pink Lemonade, silky, 1 jar')
+    press(point('Back to Toast'))
+    advance(540)
+    see('Feed Toast Pink Lemonade')
+    # The resumed pucker should blow another bubble instead of eating again.
+    lifts = count('lift')
+    press(taste(188, 201))
+    advance(1250)
+    assert count('lift') == lifts + 1 and count('slurp') == 1
+    assert collection() == {'04': 1}
+    photo('06-resumed')
+    press(point('Mix Pink Lemonade again'))
+    advance(420)
+    see('Mash these fruits. Try grape.')
+    assert not errors, errors
+    print('PASS  Spoon drag, pop, pantry round trip, lemon lips and remix')
+
+
+def main():
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument('--build', type=Path, default=Path('web-build'))
+    cli.add_argument('--snapshots', type=Path)
+    cli.add_argument('--compact', action='store_true', help='Use 320 × 548 with reduced motion')
+    args = cli.parse_args()
+    if args.snapshots:
+        args.snapshots.mkdir(parents=True, exist_ok=True)
+    assert (args.build / 'index.html').is_file(), 'Run npm run bundle:web first'
+    handler = partial(Handler, directory=args.build.resolve())
+    with ThreadingHTTPServer(('127.0.0.1', 0), handler) as server, sync_playwright() as p:
+        Thread(target=server.serve_forever, daemon=True).start()
+        browser = p.chromium.launch(executable_path=shutil.which('chromium'), args=['--disable-webgl'])
+        try:
+            page = browser.new_page(
+                viewport=dict(width=320, height=548) if args.compact else dict(width=390, height=844),
+                is_mobile=True, has_touch=True,
+                reduced_motion='reduce' if args.compact else 'no-preference',
+            )
+            play(page, f'http://127.0.0.1:{server.server_port}', args.snapshots)
+        finally:
+            browser.close()
+            server.shutdown()
+
+
+if __name__ == '__main__':
+    main()
