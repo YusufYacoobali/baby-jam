@@ -1,6 +1,16 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { acceptsWebClick } from '../src/stand/tap.ts';
+import { acceptsWebClick, canStartMash } from '../src/stand/tap.ts';
+
+test('a second touch cannot start mashing until the active drag ends', () => {
+  for (let id = 0; id < 6; id++) {
+    assert.equal(canStartMash(id, 1), false); // one local contact on the bowl
+    assert.equal(canStartMash(id), false); // spoon, jar or assistive activation
+  }
+  assert.equal(canStartMash(-1, 2), false);
+  assert.equal(canStartMash(-1, 1), true);
+  assert.equal(canStartMash(-1), true);
+});
 
 test('a delayed click after a touchscreen tap cannot undo the fruit selection', () => {
   for (const handled of [true, false]) {

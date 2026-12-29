@@ -1,10 +1,12 @@
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState, type Dispatch } from 'react';
 import { BackHandler, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Action, Game } from '../game/game';
 import { useFeedback } from '../game/useFeedback';
 import { StartPad, type MashEntry } from '../mash/StartPad';
+import { released } from '../stand/motion';
 import { ink, paper } from './Art';
 import { Pantry } from './Pantry';
 import { MashStation } from './Pour';
@@ -30,6 +32,7 @@ export function Kitchen({ game, dispatch, offline }: Props) {
     : screen === 'taste' ? y + tastingLayout(w, room).table
     : y + rack.bowl.rimY + w * 0.023;
   const props = { game, dispatch, feedback, layout };
+  const drag = useSharedValue(released);
   const [entry, setEntry] = useState<MashEntry>();
   const start = (id = game.selected[0], touch?: MashEntry) => {
     setEntry(touch);
@@ -56,9 +59,9 @@ export function Kitchen({ game, dispatch, offline }: Props) {
       }}>
         <Header {...props} />
         {game.selected.length > 0 && (screen === 'pick' || (screen === 'mash' && !!entry)) && (
-          <StartPad bowl={rack.bowl} top={y} selected={game.selected} covered={screen !== 'pick'} onStart={start} />
+          <StartPad bowl={rack.bowl} top={y} selected={game.selected} drag={drag} covered={screen !== 'pick'} onStart={start} />
         )}
-        {game.screen === 'pick' ? <Rack {...props} onStart={start} /> : (
+        {game.screen === 'pick' ? <Rack {...props} drag={drag} onStart={start} /> : (
           <View collapsable={false} style={{ position: 'absolute', zIndex: 3, top: y, width: w, height: room }}>
             {game.screen === 'mash' && <MashStation {...props} game={game} height={room} entry={entry} />}
             {game.screen === 'taste' && <Taste {...props} game={game} height={room} />}

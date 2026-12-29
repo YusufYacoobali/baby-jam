@@ -12,3 +12,10 @@ export function acceptsWebClick(event: WebClick, handled: boolean) {
   // Keyboard and assistive activations need no preceding pointerdown.
   return event.detail === 0 || !handled;
 }
+
+// Pointer counts are local to each detector. A second finger on the bowl
+// can report just one pointer while the first is still carrying a fruit.
+export function canStartMash(activeDragId: number, pointers = 1) {
+  'worklet';
+  return activeDragId === -1 && pointers <= 1;
+}

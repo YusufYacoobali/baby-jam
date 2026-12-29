@@ -4,6 +4,8 @@ import { StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { findRecipe, recipes, type Action, type Game } from '../game/game';
 import type { Feedback } from '../game/useFeedback';
+import type { StandDrag } from '../stand/motion';
+import { canStartMash } from '../stand/tap';
 import { Toast } from '../toast/Toast';
 import { Back, Jar, Speaker, Sprite } from './Art';
 import { Glint, Shadow, Toy } from './Motion';
@@ -86,7 +88,10 @@ export function Header({ game, dispatch, feedback, layout }: ScreenProps) {
   );
 }
 
-export function Rack({ game, dispatch, layout, feedback, onStart }: ScreenProps & { onStart: () => void }) {
+export function Rack({ game, dispatch, layout, feedback, drag, onStart }: ScreenProps & {
+  drag: StandDrag;
+  onStart: () => void;
+}) {
   const { w, stand, y, jar, toast, benchY, foot } = layout;
   const { selected, save, face, hint } = game;
   const last = findRecipe(save.recent[0]);
@@ -99,6 +104,7 @@ export function Rack({ game, dispatch, layout, feedback, onStart }: ScreenProps 
     transform: [{ rotate: (-48 + angle.value * 14) + 'deg' }, { translateY: -11 * angle.value }],
   }));
   const offer = () => {
+    if (!canStartMash(drag.value.id)) return;
     if (!reduced) {
       angle.value = withSequence(withTiming(1, { duration: 135 }), withSpring(0, { damping: 10, stiffness: 295 }));
     }
@@ -116,7 +122,7 @@ export function Rack({ game, dispatch, layout, feedback, onStart }: ScreenProps 
   return (
     <>
       <View style={{ position: 'absolute', top: y, width: w, height: stand, zIndex: 1 }}>
-        <Stand width={w} height={stand} selected={selected} hint={hint?.ids} onEffect={feedback}
+        <Stand width={w} height={stand} drag={drag} selected={selected} hint={hint?.ids} onEffect={feedback}
           onFruit={id => {
             feedback(selected.includes(id) ? 'return' : 'pick', id);
             dispatch({ type: 'fruit', id });

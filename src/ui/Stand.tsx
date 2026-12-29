@@ -3,11 +3,12 @@ import { View } from 'react-native';
 import { Counter } from '../stand/Bowl';
 import { Produce } from '../stand/Produce';
 import { standLayout } from '../stand/layout';
-import { useStandMotion, type StandEffect } from '../stand/motion';
+import { useStandMotion, type StandDrag, type StandEffect } from '../stand/motion';
 
 export { standLayout };
 
 type StandProps = {
+  drag: StandDrag;
   width: number;
   height: number;
   selected: number[];
@@ -16,9 +17,9 @@ type StandProps = {
   onEffect?: StandEffect;
 };
 
-export function Stand({ width, height, selected, hint, onFruit, onEffect }: StandProps) {
+export function Stand({ width, height, drag, selected, hint, onFruit, onEffect }: StandProps) {
   const layout = useMemo(() => standLayout(width, height), [width, height]);
-  const motion = useStandMotion();
+  const motion = useStandMotion(drag);
   const followingClue = hint?.some(id => !selected.includes(id));
   return (
     <View style={{ width, height }}>

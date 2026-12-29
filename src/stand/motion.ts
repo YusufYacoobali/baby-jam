@@ -8,6 +8,7 @@ export type StandEffect = (kind: 'lift' | 'land' | 'bonk' | 'empty' | 'full', id
 
 export const snap = { stiffness: 330, mass: 1, damping: 16 };
 export const released = { id: -1, x: 0, y: 0 };
+export type StandDrag = SharedValue<typeof released>;
 
 export function bounce(amount: SharedValue<number>, strength = 1) {
   'worklet';
@@ -27,16 +28,18 @@ export function invite(idle: SharedValue<number>, reduced: boolean) {
   ), -1);
 }
 
-export function useStandMotion() {
+export function useStandMotion(drag: StandDrag) {
   const reduced = useReducedMotion();
   const clock = useSharedValue(0);
   const idle = useSharedValue(0);
   const wave = useSharedValue(1);
-  const drag = useSharedValue(released);
   const bumped = useSharedValue(-1);
   const kick = useSharedValue(0);
   const impact = useSharedValue(0);
   const hover = useSharedValue(0);
+
+  // Navigating away mid-drag can unmount the detector before deactivation.
+  useEffect(() => () => { drag.value = released; }, [drag]);
 
   useEffect(() => {
     if (reduced) return;
