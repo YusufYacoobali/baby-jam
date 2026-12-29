@@ -1,4 +1,4 @@
-import { Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { GestureDetector } from 'react-native-gesture-handler';
 import Animated, { useAnimatedStyle, useDerivedValue, withSpring } from 'react-native-reanimated';
 import { fruits } from '../game/game';
@@ -145,7 +145,7 @@ export function Produce(props: FruitProps) {
         <Pressable accessibilityRole="button" accessibilityLabel={fruits[id].name}
           accessibilityState={{ selected: picked }} aria-pressed={picked}
           accessibilityHint={picked ? 'Return to the shelf' : full ? 'The bowl is full' : 'Add to the bowl'}
-          style={[s.hit, origin]} onPress={tap} onTouchEnd={Platform.OS === 'web' ? touchEnd : undefined} />
+          style={[s.hit, origin]} onPress={tap} onTouchEnd={touchEnd} />
       </GestureDetector>
     </>
   );

@@ -1,9 +1,13 @@
 import { useEffect, useRef } from 'react';
+import { Platform, type GestureResponderEvent } from 'react-native';
 import { usePanGesture } from 'react-native-gesture-handler';
 import { Easing, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { bumpedFruit, canDrop, inBowl, type Layout } from './layout';
 import { bounce, invite, released, snap, type StandEffect, type StandMotion } from './motion';
+import { acceptsWebClick, type WebClick } from './tap';
+
+const web = Platform.OS === 'web';
 
 export type FruitProps = {
   id: number;
@@ -83,7 +87,8 @@ export function useFruitMotion({ layout, id, selected, onFruit, onEffect, motion
 
   const over = useSharedValue(false);
   const lastBump = useSharedValue({ id: -1, when: 0, direction: 0 });
-  const ignoreClickUntil = useSharedValue(0);
+  const handled = useSharedValue(false);
+  const nativeDragEnd = useSharedValue(0);
   const pan = usePanGesture({
     minDistance: 12,
     maxPointers: 1,
@@ -92,11 +97,13 @@ export function useFruitMotion({ layout, id, selected, onFruit, onEffect, motion
     onBegin: () => {
       'worklet';
       idle.value = 0;
-      ignoreClickUntil.value = 0;
+      handled.value = false;
+      nativeDragEnd.value = 0;
       if (!reduced) press.value = withTiming(0.9, { duration: 62 });
     },
     onActivate: event => {
       'worklet';
+      handled.value = true;
       if (picked || drag.value.id !== -1) return;
       press.value = 0;
       flight.value = 1;
@@ -139,9 +146,7 @@ export function useFruitMotion({ layout, id, selected, onFruit, onEffect, motion
     },
     onDeactivate: event => {
       'worklet';
-      // A browser may send a click to a Pressable after a captured drag.
-      // The next pointer-down immediately permits a fresh tap.
-      ignoreClickUntil.value = Date.now() + 300;
+      if (!web) nativeDragEnd.value = Date.now();
       if (drag.value.id !== id) return;
       drag.value = released;
       over.value = false;
@@ -173,8 +178,8 @@ export function useFruitMotion({ layout, id, selected, onFruit, onEffect, motion
     },
   });
 
-  function tap() {
-    if (ignoreClickUntil.value > Date.now() || drag.value.id !== -1) return;
+  function select() {
+    if (drag.value.id !== -1) return;
     if (full && !picked) {
       if (!reduced) {
         bounce(impact);
@@ -186,15 +191,24 @@ export function useFruitMotion({ layout, id, selected, onFruit, onEffect, motion
     onFruit(id);
   }
 
+  function tap(event: GestureResponderEvent) {
+    if (web) {
+      const click = event.nativeEvent as typeof event.nativeEvent & WebClick;
+      if (!acceptsWebClick(click, handled.value)) return;
+    } else if (Date.now() - nativeDragEnd.value < 300) return;
+    select();
+  }
+
   // RN Web waits for a synthetic click. Mobile browsers can omit that click
   // on the first tap after a drag, but always deliver the finger release.
   function touchEnd() {
-    tap();
-    ignoreClickUntil.value = Date.now() + 500;
+    if (handled.value) return;
+    handled.value = true;
+    select();
   }
 
   return {
-    origin, slot, goal, picked, full, pan, tap, touchEnd,
+    origin, slot, goal, picked, full, pan, tap, touchEnd: web ? touchEnd : undefined,
     x, y, scale, tilt, press, flight, lift, shimmer, dropDepth, overLip,
   };
 }
