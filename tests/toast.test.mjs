@@ -26,6 +26,19 @@ test('the spoon handle clears the lower edge on its first frame', () => {
 const hit = (x, y, ids = [], crown = false, bubble = 0) =>
   targetAt({ x, y }, ids, crown, bubble, stage.spoon);
 
+test('the moving glint points at its own touch target on every face', () => {
+  for (const { ids, name } of recipes) {
+    for (const id of ids) {
+      const { x, y } = accents[id];
+      for (const rise of [0, 2.5, 5]) {
+        const bubble = ids.includes(4) ? 1 : 0;
+        assert.equal(hit(stage.toast.x + x, stage.toast.y + y - rise, ids, true, bubble),
+          id, name + ' fruit ' + id);
+      }
+    }
+  }
+});
+
 test('Toast, jar and spoon all allow a tap-only first bite', () => {
   assert.equal(hit(mouth.x, mouth.y), 'toast');
   assert.equal(hit(stage.toast.x, stage.toast.y - 70), 'toast');

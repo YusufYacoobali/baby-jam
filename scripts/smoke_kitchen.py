@@ -54,6 +54,7 @@ def play(page, full, snapshots):
     expect(control('Show a recipe clue')).to_be_visible()
     photograph('empty')
     press('Show a recipe clue')
+    expect(control('Show a recipe clue. Try strawberry and lemon.')).to_be_visible()
     order = ['04', '04', '034']
     if full:
         order.extend(key for key in names if key not in ('04', '034'))
@@ -62,8 +63,10 @@ def play(page, full, snapshots):
         name = names[key]
         if batch in (2, 3):
             press('Mix Pink Lemonade again')
+            expect(control('Mash these fruits. Try grape.')).to_be_visible()
             if batch == 3:
                 press('Grape')
+                expect(control('Mash these fruits. All the fruits are in the bowl.')).to_be_visible()
         else:
             ids = [fruit[int(i)] for i in reversed(key)]
             if control('Pick ' + ids[0]).count():

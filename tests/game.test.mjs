@@ -117,6 +117,28 @@ function cook(game, ids, silky = false) {
   return send(batch, 'collect');
 }
 
+test('returning from the pantry restores the active toys, selecting a jar offers a new bite', () => {
+  const before = cook(fresh(), [0, 3, 4]);
+  const browse = state => send(send(state, 'shelf'), 'back');
+  assert.equal(browse(before).traitsActive, false);
+  const after = browse(send(before, 'bite'));
+  assert.equal(after.face.name, 'Disco Punch');
+  assert.equal(after.traitsActive, true);
+  assert.equal(after.fresh, false);
+  const replay = play(send(after, 'shelf'), { type: 'taste', key: '034' });
+  assert.equal(replay.traitsActive, false);
+  assert.equal(browse(send(replay, 'bite')).traitsActive, true);
+  assert.equal(replay.save, before.save);
+
+  const all = initialGame(readSave(JSON.stringify({ jars: Object.fromEntries(recipes.map(r => [r.key, 1])) })));
+  const taste = play(send(all, 'shelf'), { type: 'taste', key: '04' });
+  const shuffled = browse(play(taste, { type: 'shuffle', key: '5' }));
+  assert.equal(shuffled.face.name, 'Pear Dew');
+  assert.equal(shuffled.recipe.name, 'Pink Lemonade');
+  assert.equal(shuffled.traitsActive, true);
+  assert.equal(shuffled.save, all.save);
+});
+
 test('every clue leads to a different flavour, even when only one is left', () => {
   let game = fresh();
   assert.equal(nextMystery(game.save).name, 'Pink Lemonade');

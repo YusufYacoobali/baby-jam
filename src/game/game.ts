@@ -18,7 +18,7 @@ export function shelfKey(kitchenId: string) {
 }
 export const saveKey = shelfKey('orchard');
 
-type Counter = { screen: 'pick' } | { screen: 'taste'; recipe: Recipe; fresh: boolean };
+type Counter = { screen: 'pick' } | { screen: 'taste'; recipe: Recipe; fresh: boolean; traitsActive: boolean };
 type Phase =
   | Counter
   | { screen: 'shelf'; previous: Counter }
@@ -138,28 +138,32 @@ export function play(state: Game, action: Action): Game {
       const recent = [key, ...save.recent.filter(other => other !== key)];
       return {
         save: { ...save, jars, textures, recent }, selected: [], face,
-        screen: 'taste', recipe, fresh: true,
+        screen: 'taste', recipe, fresh: true, traitsActive: false,
       };
     }
     case 'shelf': {
       if (state.screen === 'mash' || state.screen === 'shelf') return state;
       const previous: Counter = state.screen === 'pick'
         ? { screen: 'pick' }
-        : { screen: 'taste', recipe: state.recipe, fresh: false };
+        : { screen: 'taste', recipe: state.recipe, fresh: false, traitsActive: state.traitsActive };
       return { ...counter, screen: 'shelf', previous };
     }
     case 'taste': {
       if (state.screen !== 'shelf' && state.screen !== 'pick') return state;
       const recipe = findRecipe(action.key);
       if (!recipe || !save.jars[action.key]) return state;
-      return { ...counter, screen: 'taste', recipe, fresh: false };
+      return { ...counter, screen: 'taste', recipe, fresh: false, traitsActive: false };
     }
     case 'bite':
-      return state.screen === 'taste' && state.face !== state.recipe ? { ...state, face: state.recipe } : state;
+      if (state.screen !== 'taste' || (state.traitsActive && state.face === state.recipe)) return state;
+      return { ...state, face: state.recipe, traitsActive: true };
     case 'shuffle': {
       if (save.recent.length !== recipes.length || state.screen === 'shelf') return state;
       const next = findRecipe(action.key);
-      return next && save.jars[next.key] ? { ...state, face: next } : state;
+      if (!next || !save.jars[next.key]) return state;
+      return state.screen === 'taste'
+        ? { ...state, face: next, traitsActive: true }
+        : { ...state, face: next };
     }
     case 'remix': {
       if (state.screen !== 'taste') return state;

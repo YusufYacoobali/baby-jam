@@ -80,7 +80,8 @@ export function Taste({ game, layout, feedback, dispatch, height }: Omit<ScreenP
       <View style={{ position: 'absolute', top }}>
         <Tasting width={w} height={stage} recipe={recipe} texture={save.textures[recipe.key]}
           jarStart={fresh ? { x: w / 2, y: jarTop + jar / 2 - top, size: jar } : undefined}
-          initialFace={face} crowned={crowned} newCrown={crowned && fresh && save.jars[recipe.key] === 1} onEffect={feedback}
+          initialFace={face} traitsActive={game.traitsActive} crowned={crowned}
+          newCrown={crowned && fresh && save.jars[recipe.key] === 1} onEffect={feedback}
           onShuffle={next => dispatch({ type: 'shuffle', key: next.key })}
           onBite={() => dispatch({ type: 'bite' })} />
       </View>

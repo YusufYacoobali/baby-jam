@@ -1,8 +1,8 @@
 import { Image } from 'expo-image';
 import { useEffect, type Dispatch } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { AccessibilityInfo, Platform, StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
-import { findRecipe, recipes, type Action, type Game } from '../game/game';
+import { findRecipe, fruits, recipes, type Action, type Game } from '../game/game';
 import type { Feedback } from '../game/useFeedback';
 import type { StandDrag } from '../stand/motion';
 import { canStartMash } from '../stand/tap';
@@ -118,7 +118,16 @@ export function Rack({ game, dispatch, layout, feedback, drag, onStart }: Screen
     }
   };
   const end = benchY + foot;
-  const label = selected.length ? 'Mash these fruits' : last && !hint ? 'Taste ' + last.name : 'Show a recipe clue';
+  const missing = hint?.ids.filter(id => !selected.includes(id)).map(id => fruits[id].name.toLowerCase());
+  const clue = !missing ? '' : missing.length === 0 ? 'All the fruits are in the bowl.'
+    : 'Try ' + (missing.length < 3 ? missing.join(' and ') : missing[0] + ', ' + missing[1] + ' and ' + missing[2]) + '.';
+  useEffect(() => {
+    if (clue && Platform.OS !== 'web') {
+      AccessibilityInfo.announceForAccessibilityWithOptions(clue, { priority: 'low' });
+    }
+  }, [clue]);
+  const action = selected.length ? 'Mash these fruits' : last && !hint ? 'Taste ' + last.name : 'Show a recipe clue';
+  const label = clue ? action + '. ' + clue : action;
   return (
     <>
       <View style={{ position: 'absolute', top: y, width: w, height: stand, zIndex: 1 }}>
@@ -128,7 +137,8 @@ export function Rack({ game, dispatch, layout, feedback, drag, onStart }: Screen
             dispatch({ type: 'fruit', id });
           }} />
       </View>
-      <Toy accessibilityLabel={label} style={{ position: 'absolute', left: w * 0.034, top: end - jar - foot * 0.07 }}
+      <Toy accessibilityLabel={label} aria-live={Platform.OS === 'web' ? 'polite' : undefined}
+        style={{ position: 'absolute', left: w * 0.034, top: end - jar - foot * 0.07 }}
         contentStyle={{ alignItems: 'center' }} onPress={offer}>
         <Shadow width={jar * 0.9} />
         <Jar size={jar} recipe={hint ? undefined : last} texture={last && save.textures[last.key]} mystery={!last && !hint} />

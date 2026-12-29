@@ -144,7 +144,8 @@ export function Produce(props: FruitProps) {
       <GestureDetector gesture={pan} touchAction="none" userSelect="none" enableContextMenu={false}>
         <Pressable accessibilityRole="button" accessibilityLabel={fruits[id].name}
           accessibilityState={{ selected: picked }} aria-pressed={picked}
-          accessibilityHint={picked ? 'Return to the shelf' : full ? 'The bowl is full' : 'Add to the bowl'}
+          accessibilityHint={picked ? 'Return to the shelf' : full ? 'The bowl is full'
+            : hinted ? 'Add to the bowl for this recipe' : 'Add to the bowl'}
           style={[s.hit, origin]} onPress={tap} onTouchEnd={touchEnd} />
       </GestureDetector>
     </>

@@ -22,6 +22,7 @@ export type TastingProps = {
   /** Position of the just-sealed glass, in local stage points. */
   jarStart?: Point & { size: number };
   initialFace?: Recipe;
+  traitsActive: boolean;
   onEffect?: (kind: ToastEffect, id?: number) => void;
   onBite?: () => void;
   onShuffle?: (face: Recipe) => void;
@@ -41,8 +42,11 @@ function invite(hint: SharedValue<number>, still: boolean) {
   ), -1));
 }
 
-export function useTasting({ width, height, recipe, texture, crowned, newCrown, jarStart, initialFace, onEffect, onBite, onShuffle }: TastingProps) {
-  const [face, setFace] = useState<Recipe>();
+export function useTasting({ width, height, recipe, texture, crowned, newCrown, jarStart, initialFace, traitsActive, onEffect, onBite, onShuffle }: TastingProps) {
+  // Returning from the pantry restores the toys already in play. Picking a
+  // jar, even the same one, always lets the first tap offer a fresh bite.
+  const [face, setFace] = useState(traitsActive ? initialFace : undefined);
+  const resume = useRef(traitsActive);
   const ids = face?.ids ?? [];
   const lemon = recipe.ids.includes(4);
   const { scale, x: left, y: top } = fitStage(width, height);
@@ -66,8 +70,10 @@ export function useTasting({ width, height, recipe, texture, crowned, newCrown, 
   useLayoutEffect(() => {
     mounted.current = true;
     position.value = withDelay(fresh ? 160 : 0, withSpring(stage.spoon, spring));
-    look.value = watchSpoon;
-    invite(hint, still);
+    if (!resume.current) {
+      look.value = watchSpoon;
+      invite(hint, still);
+    }
     return () => { mounted.current = false; };
   }, [position, look, hint, still, fresh]);
 

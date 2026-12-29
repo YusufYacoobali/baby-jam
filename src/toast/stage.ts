@@ -14,8 +14,8 @@ export const spoonStart = { x: stage.spoon.x, y: stage.spoon.y + 22 };
 // Position a tiny flash just beyond the feature it invites the player to try.
 // These are puppet-local coordinates, so a hint follows the breathing face.
 export const accents = [
-  { x: 80, y: 1 }, { x: 62, y: -51 }, { x: 48, y: -4 },
-  { x: -78, y: -119 }, { x: -25, y: 48 }, { x: 126, y: -76 },
+  { x: 78, y: 4 }, { x: 62, y: -51 }, { x: 31, y: 21 },
+  { x: -72, y: -114 }, { x: -25, y: 48 }, { x: 126, y: -76 },
 ];
 
 export function invitation(ids: readonly number[], time: number) {
