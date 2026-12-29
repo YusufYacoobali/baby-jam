@@ -5,6 +5,8 @@ export const SIDE = 640;
 export const C = SIDE / 2;
 export const R = 260;
 const TAU = Math.PI * 2;
+const gatherAfter = 900;
+const outerOrbit = 202;
 const tapPressure = 0.35;
 const holdRate = (1 - tapPressure) / 0.4;
 
@@ -388,15 +390,18 @@ export function rub(m: MashState, x: number, y: number) {
   // A sustained circular motion entrains pieces in the current. This pulls
   // stray bits from the centre and rim into reach on the next revolution.
   if (m.stirred > 100) {
-    const orbit = Math.min(202, Math.hypot(x - C, y - C));
+    const orbit = Math.min(outerOrbit, Math.hypot(x - C, y - C));
     const flow = Math.min(0.3, Math.abs(turn) / 82000);
-    // With reduced motion, tie the small displacement directly to the
-    // finger's travel. No orbiting or inertia continues after release.
+    // Without orbiting, small off-centre circles can miss the far side
+    // forever. After a sustained stir draw pieces towards the finger.
+    // Wide sweeps need time to bring the centre pieces out to the rim.
+    const gather = m.reduced && m.stirred > gatherAfter &&
+      (orbit < outerOrbit || m.stirred > 3 * TAU * R);
     const limit = m.reduced ? Math.min(7, stirred * 0.14) : Infinity;
     for (const p of m.pieces) {
-      const dx = p.x - C, dy = p.y - C;
+      const dx = p.x - (gather ? x : C), dy = p.y - (gather ? y : C);
       const radius = Math.hypot(dx, dy) || 1;
-      const shift = clamp((orbit - radius) * flow, -limit, limit);
+      const shift = gather ? -limit : clamp((orbit - radius) * flow, -limit, limit);
       p.x += shift * dx / radius;
       p.y += shift * dy / radius;
     }
@@ -486,7 +491,8 @@ export function advance(m: MashState, dt: number) {
   }
   m.spin *= Math.exp(-2.7 * dt);
   m.angle += (m.spin + 0.105) * dt;
-  if (m.pieces.length) settle(m, dt);
+  // A gathered cluster should stop moving as soon as the finger lifts.
+  if (m.pieces.length && (!m.reduced || m.down || m.stirred <= gatherAfter)) settle(m, dt);
   if (m.smoothAt >= 0 && m.bubbles.length < 7 && m.time >= m.nextBubble) bubble(m);
   for (let i = m.drops.length - 1; i >= 0; i--) {
     if (m.time - m.drops[i].born > m.drops[i].life) m.drops.splice(i, 1);

@@ -14,11 +14,11 @@ function hold(m, item) {
   release(m);
 }
 
-function circle(m, turns, r = 135) {
-  press(m, C + r, C);
+function circle(m, turns, r = 135, offset = 0) {
+  press(m, C + offset + r, C);
   for (let i = 1; i <= turns * 24; i++) {
     const angle = i * Math.PI / 12;
-    rub(m, C + r * Math.cos(angle), C + r * Math.sin(angle));
+    rub(m, C + offset + r * Math.cos(angle), C + r * Math.sin(angle));
     advance(m, 1 / 60);
   }
   release(m);
@@ -279,6 +279,26 @@ test('wide swirls reach central pieces in reduced motion without idle drift', ()
     assert.deepEqual(m.pieces.map(p => [p.x, p.y]), positions);
     circle(m, 3, 225);
     assert.ok(m.smoothAt >= 0);
+  }
+});
+
+test('repeated tiny and off-centre swirls work with reduced motion and stop on lift', () => {
+  for (const { ids, name } of recipes) {
+    const batch = newMash(ids, true);
+    for (const p of batch.whole) hold(batch, p);
+    wait(batch, 0.6);
+    for (const [radius, offset, turns] of [[20, 0, 14], [60, 90, 7], [60, -90, 7]]) {
+      const m = structuredClone(batch);
+      circle(m, 1, radius, offset);
+      assert.ok(m.pieces.length > 0, name + ' can still be poured chunky');
+      circle(m, 2, radius, offset);
+      const positions = m.pieces.map(p => [p.x, p.y]);
+      wait(m, 0.6);
+      assert.deepEqual(m.pieces.map(p => [p.x, p.y]), positions);
+      circle(m, turns - 3, radius, offset);
+      assert.equal(m.pieces.length, 0, name + ' at radius ' + radius + ' offset ' + offset);
+      assert.equal(events(m, 'silky').length, 1);
+    }
   }
 });
 
