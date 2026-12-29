@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { recipes } from '../prototype/recipes.js';
-import { C, R, activate, advance, localPoint, newMash, press, release, rub, tick } from '../src/mash/physics.ts';
+import { C, R, SIDE, activate, advance, localPoint, newMash, press, release, remainingScale, rub, tick } from '../src/mash/physics.ts';
 
 function wait(m, seconds) {
   const ticks = Math.ceil(seconds * 60);
@@ -228,6 +228,45 @@ test('a paused pour keeps hit targets aligned with the jam at the lip', () => {
   release(m);
   assert.ok(!m.pieces.includes(piece));
   assert.equal(localPoint(C, C + R, 1), undefined);
+});
+
+test('tap targets for soft pieces and bubbles span at least 48 points on compact phones', () => {
+  for (const [width, pour] of [[269, 0], [308, 0], [378, 0], [308, 0.75]]) {
+    const scale = width / SIDE * remainingScale(pour);
+    for (const [type, r] of [['pieces', 36], ['bubbles', 23]]) {
+      const m = newMash([0]);
+      hold(m, m.whole[0]);
+      const target = { id: 0, x: C, y: C, r, born: m.time };
+      if (type === 'bubbles') {
+        m.pieces = [];
+        m.smoothAt = m.time;
+        m.bubbles = [target];
+      } else {
+        m.pieces = [{ ...m.pieces[0], ...target }];
+      }
+      const reach = Math.max(24, (r + 19) * scale);
+      press(m, C + (reach + 0.1) / scale, C, scale);
+      release(m);
+      assert.equal(m[type].length, 1);
+      press(m, C + (reach - 0.1) / scale, C, scale);
+      assert.equal(m[type].length, 0);
+    }
+  }
+});
+
+test('overlapping tap targets pop just the nearer bubble and leave whole fruit aim unchanged', () => {
+  const m = newMash([0]);
+  const scale = 269 / SIDE;
+  press(m, C + m.whole[0].r + 6, C, scale);
+  release(m);
+  assert.equal(m.whole[0].pressure, 0);
+  hold(m, m.whole[0]);
+  m.pieces = [];
+  m.smoothAt = m.time;
+  const left = { id: 0, x: C - 45, y: C, r: 23, born: m.time };
+  m.bubbles = [left, { ...left, x: C + 45 }];
+  press(m, C + 1, C, scale);
+  assert.deepEqual(m.bubbles, [left]);
 });
 
 test('wide swirls reach central pieces in reduced motion without idle drift', () => {

@@ -8,7 +8,7 @@ import { BowlSurface, separatePlate } from '../mash/BowlSurface';
 import type { MashEntry } from '../mash/StartPad';
 import { draw } from '../mash/draw';
 import {
-  SIDE, activate, localPoint, newMash, press, release, rub, tick, type MashEvent, type MashSound, type MashState,
+  SIDE, activate, localPoint, newMash, press, release, remainingScale, rub, tick, type MashEvent, type MashSound, type MashState,
 } from '../mash/physics';
 import { loadSprites } from '../mash/sprites';
 
@@ -121,14 +121,15 @@ function Bowl(props: Props) {
     maxPointers: 1,
     onBegin: event => {
       'worklet';
-      const point = localPoint(event.x / scale, event.y / scale, pourProgress?.value);
+      const pour = pourProgress?.value ?? 0;
+      const point = localPoint(event.x / scale, event.y / scale, pour);
       if (!point) return;
       update(bowl.value, entry, scale);
       if (bowl.value.entry) release(bowl.value);
       // Gesture Handler maps Enter and Space to the centre of the view.
       // Give these presses the next accessible target instead.
       if (event.pointerType === PointerType.KEY) activate(bowl.value);
-      else press(bowl.value, point.x, point.y);
+      else press(bowl.value, point.x, point.y, scale * remainingScale(pour));
       if (onTouch) scheduleOnRN(onTouch);
     },
     onUpdate: event => {

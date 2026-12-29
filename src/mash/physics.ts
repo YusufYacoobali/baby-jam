@@ -133,16 +133,17 @@ function cross(a: Point, b: Point, length: number, p: Round, radius: number) {
   return Math.max(0, Math.min(length, along + half) - Math.max(0, along - half));
 }
 
-function nearest(items: (Round & { burstAt?: number })[], point: Point, extra: number) {
+function nearest(items: (Round & { burstAt?: number })[], point: Point, extra: number, minRadius = 0) {
   'worklet';
   let found = -1;
   let best = Infinity;
   for (let i = 0; i < items.length; i++) {
     const p = items[i];
     if (p.burstAt !== undefined && p.burstAt >= 0) continue;
-    const d = distance(p, point) - p.r;
-    if (d <= extra && d < best) {
-      best = d;
+    const d = distance(p, point);
+    const edge = d - p.r;
+    if (d <= Math.max(p.r + extra, minRadius) && edge < best) {
+      best = edge;
       found = i;
     }
   }
@@ -284,7 +285,7 @@ function pop(m: MashState, index: number) {
   }
 }
 
-export function press(m: MashState, x: number, y: number) {
+export function press(m: MashState, x: number, y: number, scale = 1) {
   'worklet';
   if (m.down || !Number.isFinite(x + y) || Math.hypot(x - C, y - C) > 306) return;
   m.finger = { x, y };
@@ -301,7 +302,9 @@ export function press(m: MashState, x: number, y: number) {
     return;
   }
   const items = m.smoothAt >= 0 ? m.bubbles : m.pieces;
-  const index = nearest(items, m.finger, 19);
+  // Keep small pieces and bubbles tappable across 48 screen points. When
+  // targets overlap, the nearest visible edge still wins a single pop.
+  const index = nearest(items, m.finger, 19, 24 / scale);
   if (index >= 0) pop(m, index);
   else if (m.burstCount) {
     const id = m.whole[0].id;
