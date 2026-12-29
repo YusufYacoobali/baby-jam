@@ -5,6 +5,8 @@ export const SIDE = 640;
 export const C = SIDE / 2;
 export const R = 260;
 const TAU = Math.PI * 2;
+const tapPressure = 0.35;
+const holdRate = (1 - tapPressure) / 0.4;
 
 export type Point = { x: number; y: number };
 type Round = Point & { r: number; id: number };
@@ -38,6 +40,16 @@ type Trail = Point & { born: number; first: boolean };
 type Seed = Point & { born: number; angle: number };
 export type MashSound = 'squeeze' | 'burst' | 'pop' | 'swirl';
 export type MashEvent = { kind: MashSound | 'silky'; id: number };
+// Milliseconds on the UI runtime clock. A negative end means the original
+// stand finger is still down, even if React has already opened the bowl.
+export type EntryStroke = {
+  token: number;
+  start: number;
+  end: number;
+  cancelled: boolean;
+  dx: number;
+  dy: number;
+};
 export type MashState = {
   whole: Whole[];
   pieces: Piece[];
@@ -48,6 +60,8 @@ export type MashState = {
   seeds: Seed[];
   events: MashEvent[];
   time: number;
+  clock: number;
+  entry: number;
   touched: number;
   down: boolean;
   stroke: number;
@@ -238,7 +252,8 @@ function squeeze(m: MashState, p: Whole, amount: number, first = false) {
   }
   p.pressure = Math.min(1, p.pressure + amount);
   if (p.id === 3) unzip(m, p);
-  if (p.pressure < 1) return;
+  if (p.pressure < 1 - 1e-8) return;
+  p.pressure = 1;
   p.burstAt = m.time;
   m.burstCount++;
   m.target = -1;
@@ -282,7 +297,7 @@ export function press(m: MashState, x: number, y: number) {
   m.trail.push({ x, y, first: true, born: m.time });
   m.target = nearest(m.whole, m.finger, 5);
   if (m.target >= 0) {
-    squeeze(m, m.whole[m.target], 0.35, true);
+    squeeze(m, m.whole[m.target], tapPressure, true);
     return;
   }
   const items = m.smoothAt >= 0 ? m.bubbles : m.pieces;
@@ -300,6 +315,7 @@ export function release(m: MashState) {
   'worklet';
   if (!m.down) return;
   m.down = false;
+  m.entry = 0;
   m.target = -1;
   m.touched = m.time;
 }
@@ -345,8 +361,11 @@ export function rub(m: MashState, x: number, y: number) {
     if ('stroke' in p && p.stroke === m.stroke && m.time - p.born < 0.09) continue;
     if (cross(start, end, length, p, p.r + reach) > 0) pop(m, i);
   }
-  const target = nearest(m.whole, end, 5);
+  // While zooming, use just the seat under the original finger. The
+  // enlarged fuzzy targets can overlap along the edge of a neighbouring fruit.
+  const target = m.entry ? m.target : nearest(m.whole, end, 5);
   for (let i = 0; i < m.whole.length; i++) {
+    if (m.entry && i !== target) continue;
     const p = m.whole[i];
     if (p.burstAt >= 0) continue;
     const moved = cross(start, end, length, p, p.r + 5);
@@ -448,7 +467,7 @@ function bubble(m: MashState) {
 export function advance(m: MashState, dt: number) {
   'worklet';
   m.time += dt;
-  if (m.target >= 0) squeeze(m, m.whole[m.target], dt * 1.72);
+  if (m.target >= 0) squeeze(m, m.whole[m.target], dt * holdRate);
   for (let i = 0; i < m.whole.length; i++) {
     const p = m.whole[i];
     if (p.id === 3) unzip(m, p);
@@ -474,6 +493,41 @@ export function advance(m: MashState, dt: number) {
   while (m.rings.length && m.time - m.rings[0].born > 0.61) m.rings.shift();
 }
 
+function elapsed(m: MashState, milliseconds: number) {
+  'worklet';
+  // Integrate pressure between frames too. Bound a suspended app's catch-up.
+  for (let left = Math.min(milliseconds, 460); left > 0; left -= 40) {
+    advance(m, Math.min(left, 40) / 1000);
+  }
+}
+
+export function tick(m: MashState, now: number, stroke?: EntryStroke, scale = 1) {
+  'worklet';
+  const last = m.clock;
+  m.clock = now;
+  if (!m.entry) {
+    if (last >= 0) elapsed(m, now - last);
+    return;
+  }
+  if (!stroke || stroke.token !== m.entry || stroke.cancelled) {
+    release(m);
+    return;
+  }
+  // The first frame can arrive after the lift. Charge only the time held,
+  // then let the spring relax over the remainder of the frame.
+  const through = stroke.end < 0 ? now : Math.min(stroke.end, now);
+  elapsed(m, through - Math.max(last, stroke.start));
+  if (m.target >= 0 && Math.hypot(stroke.dx, stroke.dy) > 3) {
+    // Follow finger travel relative to the original fruit. The zoom itself
+    // moves the bowl by hundreds of points and must never count as a rub.
+    const p = m.whole[m.target];
+    const factor = Math.min(1 / scale, p.r / Math.hypot(stroke.dx, stroke.dy));
+    rub(m, p.x + stroke.dx * factor, p.y + stroke.dy * factor);
+  }
+  if (stroke.end >= 0 || m.target < 0) release(m);
+  elapsed(m, now - through);
+}
+
 // One interaction at a time for VoiceOver, TalkBack and keyboard activation.
 export function activate(m: MashState) {
   'worklet';
@@ -489,7 +543,7 @@ const layouts = [
   [[201, 389, 124], [320, 193, 124], [439, 389, 124]],
 ];
 
-export function newMash(ids: number[], reduced = false, initialId?: number, order = ids): MashState {
+export function newMash(ids: number[], reduced = false, initialId?: number, order = ids, entry = 0): MashState {
   // Keep the recipe canonical while the zoom preserves each fruit's seat.
   const seats = order.length === ids.length && ids.every(id => order.includes(id)) ? order : ids;
   const whole = ids.map(id => {
@@ -498,7 +552,7 @@ export function newMash(ids: number[], reduced = false, initialId?: number, orde
   });
   const m: MashState = {
     whole, pieces: [], bubbles: [], drops: [], rings: [], trail: [], seeds: [], events: [],
-    time: 0, touched: 0, down: false, stroke: 0, finger: { x: C, y: C }, target: -1, direction: 0,
+    time: 0, clock: -1, entry: 0, touched: 0, down: false, stroke: 0, finger: { x: C, y: C }, target: -1, direction: 0,
     burstCount: 0, readyAt: -1, smoothAt: -1, spin: 0, angle: 0, stirred: 0,
     nextBubble: 0, nextStir: 0, nextPop: 0, nextSpritz: 0, grapesPopped: 0, nextGrape: 0, seedGap: 0, reduced,
     seed: ids.reduce((seed, id) => seed * 7 + id + 1, 64917),
@@ -506,7 +560,8 @@ export function newMash(ids: number[], reduced = false, initialId?: number, orde
   const first = whole.find(p => p.id === initialId);
   if (first) {
     press(m, first.x, first.y);
-    release(m);
+    if (entry) m.entry = entry;
+    else release(m);
   }
   return m;
 }

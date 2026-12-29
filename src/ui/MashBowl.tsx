@@ -5,9 +5,10 @@ import { useFrameCallback, useReducedMotion, useSharedValue, type SharedValue } 
 import { scheduleOnRN, scheduleOnUI } from 'react-native-worklets';
 import type { Recipe } from '../game/game';
 import { BowlSurface, separatePlate } from '../mash/BowlSurface';
+import type { MashEntry } from '../mash/StartPad';
 import { draw } from '../mash/draw';
 import {
-  SIDE, activate, advance, localPoint, newMash, press, release, rub, type MashEvent, type MashSound, type MashState,
+  SIDE, activate, localPoint, newMash, press, release, rub, tick, type MashEvent, type MashSound, type MashState,
 } from '../mash/physics';
 import { loadSprites } from '../mash/sprites';
 
@@ -18,6 +19,7 @@ type Props = {
   recipe: Recipe;
   order?: number[];
   initialId?: number;
+  entry?: MashEntry;
   disabled?: boolean;
   pourProgress?: SharedValue<number>;
   onTouch?: () => void;
@@ -30,30 +32,24 @@ export function MashBowl(props: Props) {
   return <Bowl key={props.recipe.key} {...props} />;
 }
 
-// Include the time between the last rendered frame and lifting the finger.
-// Otherwise a 400 ms hold can register as a short tap on a busy device.
-function tick(state: MashState, last: SharedValue<number>) {
+function update(state: MashState, entry: MashEntry | undefined, scale: number) {
   'worklet';
-  const now = performance.now();
-  const elapsed = last.value < 0 ? 0 : Math.max(0, Math.min(now - last.value, 460)) / 1000;
-  last.value = now;
-  for (let left = elapsed; left > 0; left -= 0.04) advance(state, Math.min(left, 0.04));
+  tick(state, performance.now(), state.entry ? entry?.stroke.value : undefined, scale);
 }
 
 function Bowl(props: Props) {
-  const { size, recipe, initialId, disabled, pourProgress, onTouch } = props;
+  const { size, recipe, initialId, entry, disabled, pourProgress, onTouch } = props;
   const { ids, color } = recipe;
   const reduced = useReducedMotion();
   const scale = size / SIDE;
   const art = useMemo(() => loadSprites(ids), [ids]);
   const [crushed, setCrushed] = useState(0);
   const [silky, setSilky] = useState(false);
-  const initial = () => newMash(ids, reduced, initialId, props.order);
+  const initial = () => newMash(ids, reduced, initialId, props.order, entry?.token);
   const bowl = useSharedValue(initial);
   // The fruit appear with the dish, even before the first animation tick.
   // Replaying the deterministic setup avoids reading shared state in render.
   const frame = useSharedValue(() => draw(initial(), art, color, 0, !separatePlate));
-  const clock = useSharedValue(-1);
   const drawnAt = useSharedValue(-1);
   const drawnPour = useSharedValue(-1);
   const callbacks = useRef(props);
@@ -96,7 +92,7 @@ function Bowl(props: Props) {
     const state = bowl.value;
     const pour = pourProgress?.value ?? 0;
     if (disabled || pour >= 1) release(state);
-    tick(state, clock);
+    update(state, entry, scale);
     if (state.events.length) {
       const events = state.events;
       state.events = [];
@@ -117,7 +113,7 @@ function Bowl(props: Props) {
     if (web || drawnAt.value >= 0) previous.dispose();
     drawnAt.value = state.time;
     drawnPour.value = pour;
-  }, [art, bowl, clock, color, disabled, drawnAt, drawnPour, emit, frame, pourProgress, reduced]));
+  }, [art, bowl, color, disabled, drawnAt, drawnPour, emit, entry, frame, pourProgress, reduced, scale]));
 
   const mash = usePanGesture({
     enabled: !disabled,
@@ -127,7 +123,8 @@ function Bowl(props: Props) {
       'worklet';
       const point = localPoint(event.x / scale, event.y / scale, pourProgress?.value);
       if (!point) return;
-      tick(bowl.value, clock);
+      update(bowl.value, entry, scale);
+      if (bowl.value.entry) release(bowl.value);
       // Gesture Handler maps Enter and Space to the centre of the view.
       // Give these presses the next accessible target instead.
       if (event.pointerType === PointerType.KEY) activate(bowl.value);
@@ -138,7 +135,7 @@ function Bowl(props: Props) {
       'worklet';
       const point = localPoint(event.x / scale, event.y / scale, pourProgress?.value);
       if (!point) return;
-      tick(bowl.value, clock);
+      update(bowl.value, entry, scale);
       rub(bowl.value, point.x, point.y);
     },
     onTouchesUp: () => {
@@ -146,13 +143,13 @@ function Bowl(props: Props) {
       // iOS can finish a perfectly still touch without activating its pan
       // recognizer. Count the last interval on the actual lift in that case.
       if (bowl.value.down) {
-        tick(bowl.value, clock);
+        update(bowl.value, entry, scale);
         release(bowl.value);
       }
     },
     onFinalize: event => {
       'worklet';
-      if (!event.canceled && bowl.value.down) tick(bowl.value, clock);
+      if (!event.canceled && bowl.value.down) update(bowl.value, entry, scale);
       release(bowl.value);
     },
   });
@@ -161,6 +158,8 @@ function Bowl(props: Props) {
     onTouch?.();
     scheduleOnUI(() => {
       'worklet';
+      update(bowl.value, entry, scale);
+      if (bowl.value.entry) release(bowl.value);
       if ((pourProgress?.value ?? 0) < 1) activate(bowl.value);
     });
   };

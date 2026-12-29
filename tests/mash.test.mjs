@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { recipes } from '../prototype/recipes.js';
-import { C, R, activate, advance, localPoint, newMash, press, release, rub } from '../src/mash/physics.ts';
+import { C, R, activate, advance, localPoint, newMash, press, release, rub, tick } from '../src/mash/physics.ts';
 
 function wait(m, seconds) {
   const ticks = Math.ceil(seconds * 60);
@@ -33,6 +33,71 @@ test('the zoom keeps fruit in their stand positions while the recipe stays sorte
   assert.ok(lemon.x < berry.x && berry.x < grape.x);
   assert.ok(berry.y < lemon.y && berry.y < grape.y);
   assert.deepEqual(events(m, 'squeeze'), [3]);
+});
+
+const opening = { token: 7, start: 1000, end: -1, cancelled: false, dx: 0, dy: 0 };
+
+test('a stationary opening hold includes time before mount and bursts only the touched fruit', () => {
+  for (const reduced of [true, false]) {
+    for (const frames of [[1040, 1080, 1240, 1400], [1300, 1400], [1400]]) {
+      const m = newMash([0, 3, 4], reduced, 4, [4, 3, 0], opening.token);
+      for (const ms of frames) tick(m, ms, opening);
+      assert.deepEqual(events(m, 'squeeze'), [4]);
+      assert.deepEqual(events(m, 'burst'), [4]);
+      assert.equal(m.down, false);
+      tick(m, 1700, { ...opening, end: 1699 });
+      assert.deepEqual(events(m, 'burst'), [4]);
+      assert.equal(m.whole[0].pressure + m.whole[1].pressure, 0);
+    }
+  }
+});
+
+test('an early lift recorded before the zoom mounts charges exactly the held interval', () => {
+  const m = newMash([0, 4], false, 4, [4, 0], opening.token);
+  tick(m, 1800, { ...opening, end: 1075 });
+  const lemon = m.whole[1];
+  assert.ok(Math.abs(lemon.pressure - (0.35 + (0.075 / 0.4) * 0.65)) < 0.001);
+  assert.ok(lemon.dent > 0 && lemon.dent < lemon.pressure);
+  assert.equal(m.down, false);
+  assert.deepEqual(events(m, 'squeeze'), [4]);
+  assert.deepEqual(events(m, 'burst'), []);
+});
+
+test('a late first frame respects a 400 ms lift boundary to the millisecond', () => {
+  for (const duration of [20, 399, 400, 1050]) {
+    const m = newMash([0], false, 0, [0], opening.token);
+    tick(m, 2500, { ...opening, end: opening.start + duration });
+    assert.equal(m.down, false);
+    assert.deepEqual(events(m, 'burst'), duration >= 400 ? [0] : []);
+    tick(m, 3000, opening);
+    assert.deepEqual(events(m, 'burst'), duration >= 400 ? [0] : []);
+  }
+});
+
+test('cancelled, missing, and superseded opening gestures release without a ghost hold', () => {
+  for (const stopped of [undefined, { ...opening, cancelled: true, end: 1085 }, { ...opening, token: 8 }]) {
+    const m = newMash([2], false, 2, [2], opening.token);
+    tick(m, 1030, opening);
+    tick(m, 1540, stopped);
+    tick(m, 2300, opening);
+    assert.equal(m.down, false);
+    assert.deepEqual(events(m, 'burst'), []);
+    hold(m, m.whole[0]);
+    assert.deepEqual(events(m, 'burst'), [2]);
+  }
+});
+
+test('opening rubs track finger displacement without charging the zoom or the same move twice', () => {
+  const m = newMash([0, 1], false, 1, [1, 0], opening.token);
+  const slide = { ...opening, dx: 16 };
+  tick(m, 1010, slide, 0.5);
+  const pressure = m.whole[1].pressure;
+  assert.ok(pressure > 0.52);
+  tick(m, 1010, slide, 0.5);
+  assert.equal(m.whole[1].pressure, pressure);
+  tick(m, 1040, { ...slide, dx: 74, end: 1039 }, 0.5);
+  assert.deepEqual(events(m, 'burst'), [1]);
+  assert.equal(m.whole[0].pressure, 0);
 });
 
 test('entry and a short hold dent only the fruit touched, with partial spring-back', () => {

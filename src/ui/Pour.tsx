@@ -10,6 +10,7 @@ import { skin, wrap } from '../../prototype/art.js';
 import { canPour, recipes, type Game, type Recipe, type Texture } from '../game/game';
 import { liftJar, remainingPour } from '../game/pour';
 import type { Feedback } from '../game/useFeedback';
+import type { MashEntry } from '../mash/StartPad';
 import { Toast } from '../toast/Toast';
 import { ink, Sprite } from './Art';
 import { gleam, jamArt, labelArt, lidArt, openGlass } from './jarArt';
@@ -263,8 +264,8 @@ function Glass({ size, recipe, texture, motion, ready }: {
   );
 }
 
-export function MashStation({ game, layout, height, dispatch, feedback }: Omit<ScreenProps, 'game'> & {
-  game: MashGame; height: number;
+export function MashStation({ game, layout, height, dispatch, feedback, entry }: Omit<ScreenProps, 'game'> & {
+  game: MashGame; height: number; entry?: MashEntry;
 }) {
   const { w } = layout;
   const { recipe, texture, initialId } = game;
@@ -286,7 +287,7 @@ export function MashStation({ game, layout, height, dispatch, feedback }: Omit<S
     <View style={{ width: w, height, alignItems: 'center' }}>
       <Arrival from={height * 0.36} scale={0.59} style={{ position: 'absolute', top }}>
         <Animated.View style={squeeze}>
-          <MashBowl size={size} recipe={recipe} initialId={initialId} order={game.selected} pourProgress={progress}
+          <MashBowl size={size} recipe={recipe} initialId={initialId} entry={entry} order={game.selected} pourProgress={progress}
             onFeedback={feedback} onBurst={id => dispatch({ type: 'burst', id })}
             onSilky={() => dispatch({ type: 'silky' })} />
         </Animated.View>

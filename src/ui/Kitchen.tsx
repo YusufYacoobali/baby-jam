@@ -1,9 +1,10 @@
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, type Dispatch } from 'react';
+import { useEffect, useState, type Dispatch } from 'react';
 import { BackHandler, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Action, Game } from '../game/game';
 import { useFeedback } from '../game/useFeedback';
+import { StartPad, type MashEntry } from '../mash/StartPad';
 import { ink, paper } from './Art';
 import { Pantry } from './Pantry';
 import { MashStation } from './Pour';
@@ -29,6 +30,12 @@ export function Kitchen({ game, dispatch, offline }: Props) {
     : screen === 'taste' ? y + tastingLayout(w, room).table
     : y + rack.bowl.rimY + w * 0.023;
   const props = { game, dispatch, feedback, layout };
+  const [entry, setEntry] = useState<MashEntry>();
+  const start = (id = game.selected[0], touch?: MashEntry) => {
+    setEntry(touch);
+    feedback('start');
+    dispatch({ type: 'start', id });
+  };
 
   useEffect(() => {
     if (screen === 'pick') return;
@@ -48,9 +55,12 @@ export function Kitchen({ game, dispatch, offline }: Props) {
         left: insets.left + (width - insets.left - insets.right - w) / 2,
       }}>
         <Header {...props} />
-        {game.screen === 'pick' ? <Rack {...props} /> : (
-          <View style={{ position: 'absolute', top: y, width: w, height: room }}>
-            {game.screen === 'mash' && <MashStation {...props} game={game} height={room} />}
+        {game.selected.length > 0 && (screen === 'pick' || (screen === 'mash' && !!entry)) && (
+          <StartPad bowl={rack.bowl} top={y} selected={game.selected} covered={screen !== 'pick'} onStart={start} />
+        )}
+        {game.screen === 'pick' ? <Rack {...props} onStart={start} /> : (
+          <View collapsable={false} style={{ position: 'absolute', zIndex: 3, top: y, width: w, height: room }}>
+            {game.screen === 'mash' && <MashStation {...props} game={game} height={room} entry={entry} />}
             {game.screen === 'taste' && <Taste {...props} game={game} height={room} />}
             {game.screen === 'shelf' && <Pantry {...props} height={room} />}
           </View>

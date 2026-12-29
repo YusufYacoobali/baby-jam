@@ -13,11 +13,10 @@ type StandProps = {
   selected: number[];
   hint?: readonly number[];
   onFruit: (id: number) => void;
-  onStart: (id?: number) => void;
   onEffect?: StandEffect;
 };
 
-export function Stand({ width, height, selected, hint, onFruit, onStart, onEffect }: StandProps) {
+export function Stand({ width, height, selected, hint, onFruit, onEffect }: StandProps) {
   const layout = useMemo(() => standLayout(width, height), [width, height]);
   const motion = useStandMotion();
   const followingClue = hint?.some(id => !selected.includes(id));
@@ -29,7 +28,7 @@ export function Stand({ width, height, selected, hint, onFruit, onStart, onEffec
           onFruit={onFruit} onEffect={onEffect} />
       ))}
       <Counter layout={layout} motion={motion} selected={selected} guide={!followingClue}
-        onStart={onStart} onEffect={onEffect} />
+        onEffect={onEffect} />
     </View>
   );
 }

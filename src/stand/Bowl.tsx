@@ -1,9 +1,8 @@
 import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, withTiming } from 'react-native-reanimated';
-import { fruits } from '../game/game';
 import { Sprite } from '../ui/Art';
 import { back, contact, empty, glint, napkin, shelf, smallGlint, smiling, waiting } from './art';
-import { pressedFruit, type Layout } from './layout';
+import type { Layout } from './layout';
 import { bounce, invite, type StandEffect, type StandMotion } from './motion';
 
 type CounterProps = {
@@ -11,7 +10,6 @@ type CounterProps = {
   motion: StandMotion;
   selected: number[];
   guide: boolean;
-  onStart: (id?: number) => void;
   onEffect?: StandEffect;
 };
 
@@ -39,7 +37,11 @@ function Twinkle({ motion, size, left, top, small }: {
   );
 }
 
-export function Counter({ layout, motion, selected, guide, onStart, onEffect }: CounterProps) {
+export function bowlTarget({ x, y, width }: Layout['bowl']) {
+  return { left: x, top: y - 0.123 * width, width, height: 0.71 * width };
+}
+
+export function Counter({ layout, motion, selected, guide, onEffect }: CounterProps) {
   const { bowl, shelves } = layout;
   const { reduced, idle, wave, impact, hover } = motion;
   const { x, y, width: w, height: h } = bowl;
@@ -61,7 +63,7 @@ export function Counter({ layout, motion, selected, guide, onStart, onEffect }: 
     };
   });
   const bowlBox = { left: x, top: y };
-  const target = { left: x, top: y - 0.123 * w, width: w, height: 0.71 * w };
+  const target = bowlTarget(bowl);
 
   return (
     <>
@@ -90,9 +92,9 @@ export function Counter({ layout, motion, selected, guide, onStart, onEffect }: 
           <Sprite xml={waiting} width={w} height={h} />
         </Animated.View>
       </Animated.View>
-      <Pressable style={[s.float, s.target, target]} accessibilityRole="button"
-        accessibilityLabel={busy ? 'Start mashing' : 'Empty bowl'}
-        accessibilityHint={busy ? 'Mash ' + selected.map(id => fruits[id].name).join(', ') : 'Pick up to three fruits, then tap the bowl'}
+      {!busy && <Pressable style={[s.float, s.target, target]} accessibilityRole="button"
+        accessibilityLabel="Empty bowl"
+        accessibilityHint="Pick up to three fruits, then tap the bowl"
         onPressIn={() => {
           idle.value = 0;
           if (!reduced) impact.value = withTiming(0.85, { duration: 65 });
@@ -101,21 +103,12 @@ export function Counter({ layout, motion, selected, guide, onStart, onEffect }: 
           invite(idle, reduced);
           if (!reduced) bounce(impact);
         }}
-        onPress={({ nativeEvent }) => {
+        onPress={() => {
           if (motion.drag.value.id !== -1) return;
-          if (busy) {
-            // RN Web sends a click with offsetX/Y. A keyboard activation has
-            // no touch coordinates, so the mash bowl will choose a fruit.
-            const touch = nativeEvent as typeof nativeEvent & { offsetX?: number; offsetY?: number };
-            const px = touch?.locationX ?? touch?.offsetX ?? Number.NaN;
-            const py = touch?.locationY ?? touch?.offsetY ?? Number.NaN;
-            onStart(pressedFruit(bowl, selected, px + target.left, py + target.top));
-          } else {
-            onEffect?.('empty', 0);
-            wave.value = 0;
-            wave.value = withTiming(1, { duration: 750 });
-          }
-        }} />
+          onEffect?.('empty', 0);
+          wave.value = 0;
+          wave.value = withTiming(1, { duration: 750 });
+        }} />}
     </>
   );
 }

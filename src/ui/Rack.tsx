@@ -86,7 +86,7 @@ export function Header({ game, dispatch, feedback, layout }: ScreenProps) {
   );
 }
 
-export function Rack({ game, dispatch, layout, feedback }: ScreenProps) {
+export function Rack({ game, dispatch, layout, feedback, onStart }: ScreenProps & { onStart: () => void }) {
   const { w, stand, y, jar, toast, benchY, foot } = layout;
   const { selected, save, face, hint } = game;
   const last = findRecipe(save.recent[0]);
@@ -98,15 +98,11 @@ export function Rack({ game, dispatch, layout, feedback }: ScreenProps) {
   const spoon = useAnimatedStyle(() => ({
     transform: [{ rotate: (-48 + angle.value * 14) + 'deg' }, { translateY: -11 * angle.value }],
   }));
-  const start = (id?: number) => {
-    feedback('start');
-    dispatch({ type: 'start', id: id ?? selected[0] });
-  };
   const offer = () => {
     if (!reduced) {
       angle.value = withSequence(withTiming(1, { duration: 135 }), withSpring(0, { damping: 10, stiffness: 295 }));
     }
-    if (selected.length) start();
+    if (selected.length) onStart();
     else if (last && !hint) {
       feedback('lift');
       dispatch({ type: 'taste', key: last.key });
@@ -120,7 +116,7 @@ export function Rack({ game, dispatch, layout, feedback }: ScreenProps) {
   return (
     <>
       <View style={{ position: 'absolute', top: y, width: w, height: stand, zIndex: 1 }}>
-        <Stand width={w} height={stand} selected={selected} hint={hint?.ids} onStart={start} onEffect={feedback}
+        <Stand width={w} height={stand} selected={selected} hint={hint?.ids} onEffect={feedback}
           onFruit={id => {
             feedback(selected.includes(id) ? 'return' : 'pick', id);
             dispatch({ type: 'fruit', id });
