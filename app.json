@@ -7,6 +7,10 @@
     "scheme": "babyjam",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
+    "web": {
+      "bundler": "metro",
+      "favicon": "./assets/icon.png"
+    },
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.yacoobali.babyjam"
