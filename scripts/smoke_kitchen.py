@@ -29,6 +29,7 @@ def play(page, full, snapshots):
     data = json.loads(subprocess.check_output(['node', '--input-type=module', '-e', source]))
     fruit = [item['name'] for item in data['fruits']]
     names = {item['key']: item['name'] for item in data['recipes']}
+    slots = {item['key']: page.get_by_test_id(f"pantry-slot-{item['index']}") for item in data['recipes']}
     expected = {''.join(ids) for n in (1, 2, 3) for ids in combinations('012345', n)}
     assert set(names) == expected and len(set(names.values())) == 41
     jars, textures, recent = {}, {}, []
@@ -112,15 +113,17 @@ def play(page, full, snapshots):
         if batch in (1, 2, 21, 42):
             control(f'My jams, {len(jars)} of 41').click()
             expect(page.locator('[aria-label^="Mystery jar "]')).to_have_count(41 - len(jars))
-            for k, count in jars.items():
-                label = f'Taste {names[k]}, {textures[k]}, {count} ' + ('jar' if count == 1 else 'jars')
-                expect(control(label)).to_be_attached()
+            for index, (k, slot) in enumerate(slots.items(), 1):
+                count = jars.get(k, 0)
+                label = (f'Taste {names[k]}, {textures[k]}, {count} ' + ('jar' if count == 1 else 'jars')
+                         if count else f'Mystery jar {index} of 41')
+                expect(slot.get_by_label(label, exact=True)).to_be_attached()
             pink = 'chunky, 1 jar' if batch == 1 else 'silky, 2 jars'
             photograph(f'shelf-{batch:02}')
             target = control('Taste Pink Lemonade, ' + pink)
             if batch > 2:
                 target.scroll_into_view_if_needed()
-                photograph(f'oldest-{batch:02}')
+                photograph(f'spot-10-{batch:02}')
             target.click()
             press('Feed Toast Pink Lemonade')
             verify()

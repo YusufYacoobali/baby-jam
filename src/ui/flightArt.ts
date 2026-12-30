@@ -1,7 +1,8 @@
 import { Skia, TileMode } from '@shopify/react-native-skia';
 import { ink } from '../../prototype/art.js';
 import { begin, brush, dot, finish, stamp, trace, type Drawing } from '../mash/paint';
-import { flightImpact, flightPose, progress, type FlightPath } from './flightMotion';
+import { flightCanvasHeight, flightImpact, flightPose, progress, type FlightPath } from './flightMotion';
+import { shelfLock } from './pantryLayout';
 
 const gold = '#ffd525';
 const cream = '#fffce1';
@@ -56,7 +57,7 @@ function trail(d: Drawing, art: Art, path: FlightPath, t: number, color: string)
   for (let i = 0; i < 15; i++) {
     const elapsed = (t + i * 27) % 405;
     const birth = t - elapsed;
-    if (birth < 190 || birth > 890) continue;
+    if (birth < 190 || birth > flightImpact - 60) continue;
     const p = flightPose(birth, path);
     const r = elapsed / 405;
     const angle = i * 2.4;
@@ -68,17 +69,21 @@ function trail(d: Drawing, art: Art, path: FlightPath, t: number, color: string)
   }
 }
 
-function burst(d: Drawing, art: Art, age: number) {
+function burst(d: Drawing, art: Art, age: number, path: FlightPath) {
   'worklet';
   const c = d.canvas;
-  const pulse = Math.sin(Math.PI * progress(age, -590, 0));
+  const pulse = Math.sin(Math.PI * progress(age, shelfLock - flightImpact, 0));
   const bloom = progress(age, -30, 54) * (1 - progress(age, 309, 841));
   const strength = Math.min(1, 0.86 * pulse + bloom);
+  const unit = 100 / path.jarSize;
+  const left = path.targetX * unit;
+  const right = (path.width - path.targetX) * unit;
+  const span = Math.min(1, Math.min(left, right) / 111);
   if (strength > 0) {
     c.save();
     // Keep the bottom edge of the flash above the new name.
     c.translate(0, -16);
-    c.scale(0.64 + 0.34 * strength, 0.42 + 0.21 * strength);
+    c.scale((0.64 + 0.34 * strength) * span, 0.42 + 0.21 * strength);
     const glow = brush(d, cream, 0, strength);
     glow.setShader(art.glow);
     c.drawCircle(0, 0, 107, glow);
@@ -86,7 +91,7 @@ function burst(d: Drawing, art: Art, age: number) {
     c.restore();
   }
   if (age < 0) {
-    const t = progress(age, -600, 0);
+    const t = progress(age, shelfLock - flightImpact, 0);
     for (let i = 0; i < 4; i++) {
       const a = i * 1.57 + t * 1.45;
       const r = 7 * pulse * (1 + Math.sin(13 * t + i) * 0.38);
@@ -99,7 +104,7 @@ function burst(d: Drawing, art: Art, age: number) {
     const radius = 44 + 62 * (1 - (1 - wave) ** 3);
     c.save();
     c.translate(0, -18);
-    c.scale(1, 0.64);
+    c.scale(span, 0.64);
     dot(d, 0, 0, radius, gold, 10 - wave * 9, 1 - wave);
     dot(d, 0, 0, radius - 3, cream, 5 - wave * 4, 1 - wave);
     c.restore();
@@ -111,9 +116,12 @@ function burst(d: Drawing, art: Art, age: number) {
     const reach = 40 + (34 + i * 17 % 53) * (1 - (1 - p) ** 4);
     const x = Math.cos(a) * reach;
     const y = Math.sin(a) * reach * 0.93 - 29 * Math.sin(Math.PI * p) + 48 * p * p;
-    // Reserve a clear space for the recipe title beneath the jar.
+    // Leave the new name clear and let the outer stars twinkle out before
+    // crossing either edge of the cabinet or the final shelf's lower lip.
     const clear = Math.max(progress(Math.abs(x), 61, 76), 1 - progress(y, 33, 48));
-    const r = Math.min(1, p * 6, (1 - p) * 2.3) * (7 + i % 4 * 3.3) * clear;
+    const edge = Math.min(x + left, right - x, (path.height - path.targetY) * unit - y);
+    const r = Math.min(1, p * 6, (1 - p) * 2.3, progress(edge, 0, 22)) * (7 + i % 4 * 3.3) * clear;
+    if (r < 0.1) continue;
     if (i % 3 === 0) dot(d, x, y, r * 0.38, i % 2 ? gold : cream);
     else stamp(d, art.stars[i % 5], x, y, r, r * (0.79 + 0.21 * Math.cos(p * 8)), i * 37 + p * 128);
   }
@@ -126,10 +134,10 @@ function burst(d: Drawing, art: Art, age: number) {
 
 export function drawFlight(art: Art, path: FlightPath, t: number, color: string) {
   'worklet';
-  const d = begin(Math.max(path.centerY + path.jar, path.width), 0);
+  const d = begin(Math.max(flightCanvasHeight(path), path.width), 0);
   trail(d, art, path, t, color);
   d.canvas.translate(path.targetX, path.targetY);
   d.canvas.scale(path.jarSize / 100, path.jarSize / 100);
-  if (t >= 350) burst(d, art, t - flightImpact);
+  if (t >= shelfLock) burst(d, art, t - flightImpact, path);
   return finish(d);
 }

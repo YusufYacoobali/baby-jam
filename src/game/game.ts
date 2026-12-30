@@ -1,5 +1,7 @@
 import { blend, fruits, recipes } from '../../prototype/recipes.js';
 
+// A recipe's index is its permanent pantry position. The save stores jar
+// details by fruit key, so even older saves use this order without migration.
 export { fruits, recipes };
 export type Recipe = (typeof recipes)[number];
 export type Collection = Record<string, number>;
@@ -20,7 +22,7 @@ export type Save = {
   jars: Collection;
   labels?: Record<string, JarLabel>;
   textures: Record<string, Texture>;
-  recent: string[];
+  recent: string[]; // Newest first for quick actions, independent of shelf position.
   sound: boolean;
 };
 
@@ -102,14 +104,6 @@ export function nextMystery(save: Save) {
   const size = save.recent.length % 3 + 1;
   return recipes.find(r => !save.jars[r.key] && r.ids.length === size)
     ?? recipes.find(r => !save.jars[r.key]);
-}
-
-// The next suggested clue always belongs to the first silhouette after the
-// player's jars. Every other missing combination has its own slot too.
-export function pantrySlots(save: Save) {
-  const earned = save.recent.map(key => findRecipe(key)!);
-  const first = nextMystery(save);
-  return first ? [...earned, first, ...recipes.filter(r => r !== first && !save.jars[r.key])] : earned;
 }
 
 function variation(recipe: Recipe, save: Save) {

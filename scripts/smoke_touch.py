@@ -218,20 +218,28 @@ def play(page, origin, snapshots, tilt=False):
     photo('09-congrats')
     assert collection() == {'04': 1}, 'The jar should already be saved'
     discovery = 'Pink Lemonade added to My jams. 1 of 41.'
+    spot = page.get_by_test_id('pantry-slot-9')  # fixed row four, left column
     # Let the star finish on tilt, or decorate early on the touch-only path.
     # Both must show the flight exactly once and return to the correct screen.
     if tilt:
         step(25, 100)
         see(discovery)
+        step(3, 100)
+        moving = spot.bounding_box()
         step(5, 100)
+        landed = spot.bounding_box()
+        assert landed['y'] + landed['height'] < moving['y'], 'The shelf should move to spot 10'
         assert count('shelf') == 0
         photo('09-flight')
         step(6, 100)
         assert count('shelf') == (0 if calm else 1)
         photo('09-fill')
-        step(5, 100)
+        step(7, 100)
+        jar = page.get_by_test_id('discovery-target').bounding_box()
+        assert abs(jar['x'] + jar['width'] / 2 - landed['x'] - landed['width'] / 2) < 2
+        assert abs(jar['y'] - landed['y']) < 2
         photo('09-won')
-        step(11, 100)
+        step(9, 100)
         assert not page.get_by_label(discovery, exact=True).count()
         assert collection() == {'04': 1}
     press(point('Rainbow sticker'))
@@ -252,7 +260,7 @@ def play(page, origin, snapshots, tilt=False):
         assert count('shelf') == 0
         step(10, 100)
         photo('10-custom-arrival')
-        step(12, 100)
+        step(15, 100)
     assert count('shelf') == (0 if calm else 1)
     assert not page.get_by_label(discovery, exact=True).count()
     print('PASS  First discovery lands once and respects motion preferences')
@@ -303,6 +311,13 @@ def play(page, origin, snapshots, tilt=False):
     press(point('My jams, 1 of 41'))
     advance(420)
     see('Taste Berry Sky, Pink Lemonade, silky, 1 jar')
+    assert spot.get_by_label('Taste Berry Sky, Pink Lemonade, silky, 1 jar', exact=True).count() == 1
+    assert page.get_by_label('Mystery jar 1 of 41', exact=True).count() == 1
+    assert page.get_by_label('Mystery jar 10 of 41', exact=True).count() == 0
+    if tilt:
+        # On reopening, the recorded scroll position should match the reveal.
+        reopened = spot.bounding_box()
+        assert abs(landed['y'] - reopened['y']) < 3
     assert page.locator('[aria-label^="Mystery jar "]').count() == 40
     photo('17-shelf')
     press(point('Back to Toast'))

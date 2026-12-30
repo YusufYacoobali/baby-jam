@@ -5,12 +5,13 @@ import Animated, {
   withTiming, type SharedValue,
 } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
-import { recipes, type Action } from '../game/game';
+import { findRecipe, recipes, type Action } from '../game/game';
 import type { Feedback } from '../game/useFeedback';
 import { JarFlight } from './JarFlight';
 import { DiscoveryShelf } from './Pantry';
 import { discoveryLayers, flightEnd, flightImpact, flightRest, progress } from './flightMotion';
 import type { Batch } from './jamAward';
+import { pantryLayout } from './pantryLayout';
 
 const lift = 165;
 const tick = flightImpact + 240;
@@ -25,9 +26,13 @@ type Props = {
 // early, in which case we show the finished, personalized jar on the way out.
 export function Discovery({ game, width, height, clock, feedback, dispatch }: Props) {
   const { save, recipe } = game;
+  const reduced = useReducedMotion();
+  // The lid has already recorded the new recipe at recent[0]. The previous
+  // batch only sets the direction we scroll from, never where we land.
+  const previous = reduced ? recipe : findRecipe(save.recent[1]);
+  const layout = pantryLayout(width, height, recipe.index, recipes.length, previous?.index);
   const count = save.recent.length;
   const tier = count === recipes.length ? 2 : 1;
-  const reduced = useReducedMotion();
   const message = `${recipe.name} added to My jams. ${count} of ${recipes.length}.`;
   const step = useRef(0);
   const lastBeat = useRef(0);
@@ -110,13 +115,13 @@ export function Discovery({ game, width, height, clock, feedback, dispatch }: Pr
   return (
     <Pressable style={StyleSheet.absoluteFill} testID="discovery" onPress={finish}
       accessibilityRole="button" accessibilityLabel={message}
-      accessibilityHint={game.discovery === 'serve' ? 'Continue to Toast' : 'Continue to label your jar'}
+      accessibilityHint={`Spot ${recipe.index + 1}. ${game.discovery === 'serve' ? 'Continue to Toast' : 'Continue to label your jar'}`}
       aria-live={Platform.OS === 'web' ? 'polite' : undefined}>
       <Animated.View style={[StyleSheet.absoluteFill, exit]} pointerEvents="none">
         <Animated.View style={[StyleSheet.absoluteFill, enter]}>
-          <DiscoveryShelf width={width} height={height} save={save} clock={clock} />
+          <DiscoveryShelf width={width} height={height} save={save} recipe={recipe} layout={layout} clock={clock} />
         </Animated.View>
-        <JarFlight width={width} height={height} save={save} recipe={recipe} clock={clock} />
+        <JarFlight width={width} height={height} save={save} recipe={recipe} layout={layout} clock={clock} />
       </Animated.View>
     </Pressable>
   );

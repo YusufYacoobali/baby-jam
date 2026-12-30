@@ -1,14 +1,14 @@
-import { useEffect, useRef, type ComponentRef, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, type ComponentRef, type ReactNode } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { interpolate, useAnimatedStyle, useReducedMotion, type SharedValue } from 'react-native-reanimated';
-import { pantrySlots, type Recipe, type Save } from '../game/game';
+import { findRecipe, nextMystery, recipes, type Recipe, type Save } from '../game/game';
 import { Fruit, ink, Jar, paper, Sprite } from './Art';
 import { Arrival, Glint, Shadow, Toy } from './Motion';
 import { flightImpact } from './flightMotion';
 import { fittedName } from './layout';
 import type { ScreenProps } from './Rack';
 import { check, mysteryJar, shelfBack, valance } from './pantryArt';
-import { pantryLayout, type PantryLayout } from './pantryLayout';
+import { pantryLayout, scrollOffset, shelfLock, type PantryLayout } from './pantryLayout';
 import { littleCrown } from './props';
 
 export function Formula({ recipe, size, chosen = [] }: {
@@ -66,6 +66,7 @@ function Tile({ save, recipe, layout, actions }: TileProps & { actions?: Actions
   if (!actions) return <View style={[frame, s.center]}>{content}</View>;
   return (
     <Toy accessibilityLabel={`Taste ${label?.name ? label.name + ', ' : ''}${recipe.name}, ${texture}, ${count} ${count === 1 ? 'jar' : 'jars'}`}
+      accessibilityHint={`Spot ${recipe.index + 1} of ${recipes.length}. Feed this jam to Toast.`}
       style={frame} contentStyle={s.center} onPress={() => {
         actions.feedback('pick', recipe.ids[0]);
         actions.dispatch({ type: 'taste', key: recipe.key });
@@ -102,9 +103,11 @@ function MysteryTile({ layout, slot, total, suggested, onPress }: {
 
 const increment = flightImpact + 150;
 
-// The flying jar is a separate layer. Reserve its place in the cabinet so that
-// it never has to compete with a copy of itself underneath.
-function NewName({ save, recipe, layout: { cell, jarSize, tileH }, clock }: TileProps & { clock?: Clock }) {
+// Keep the silhouette on its board while scrolling. At rest the matching
+// silhouette in JarFlight takes over, in the same frame and at the same size.
+function LandingSlot({ save, recipe, layout, clock }: TileProps & { clock?: Clock }) {
+  const { cell, jarSize, tileH } = layout;
+  const beforeLock = useAnimatedStyle(() => ({ opacity: clock && clock.value < shelfLock ? 1 : 0 }));
   const stamp = useAnimatedStyle(() => {
     const t = clock ? clock.value - flightImpact : 500;
     const beat = [0, 80, 195, 280, 420];
@@ -118,6 +121,11 @@ function NewName({ save, recipe, layout: { cell, jarSize, tileH }, clock }: Tile
   });
   return (
     <View style={[s.center, { width: cell, height: tileH, paddingTop: jarSize }]}>
+      {clock && (
+        <Animated.View style={[StyleSheet.absoluteFill, beforeLock]}>
+          <MysteryTile layout={layout} slot={recipe.index + 1} total={recipes.length} suggested={false} />
+        </Animated.View>
+      )}
       <Animated.View style={stamp}>
         <Name title={save.labels?.[recipe.key]?.name || recipe.name} cell={cell} />
       </Animated.View>
@@ -125,20 +133,20 @@ function NewName({ save, recipe, layout: { cell, jarSize, tileH }, clock }: Tile
   );
 }
 
-// The jolt travels along the first board, catching the next jar a little
-// before the one at the far end. Other rows stay still.
-function Jolt({ clock, cell, index, children }: {
-  clock: Clock; cell: number; index: number; children: ReactNode;
+// A jar tips away from the impact. The board itself dips on the hit side.
+function Jolt({ clock, cell, col, distance = 0, children }: {
+  clock: Clock; cell: number; col: number; distance?: number; children: ReactNode;
 }) {
   const jolt = useAnimatedStyle(() => {
-    const t = clock.value - flightImpact - index * 42;
+    const t = clock.value - flightImpact - Math.abs(distance) * 42;
     const beat = [0, 62, 145, 232, 355];
-    const strength = index === 2 ? 0.62 : 1;
-    const dy = index ? [0, -0.068, 0.012, -0.022, 0] : [0, 0.025, -0.014, 0.005, 0];
+    const strength = Math.abs(distance) === 2 ? 0.62 : 1;
+    const dy = distance ? [0, -0.068, 0.012, -0.022, 0] : [0, 0.025, -0.014, 0.005, 0];
+    const tilt = distance ? Math.sign(distance) * strength : (col - 1) * 0.14;
     return {
       transform: [
         { translateY: strength * cell * interpolate(t, beat, dy, 'clamp') },
-        { rotate: strength * interpolate(t, beat, index ? [0, 5, -2, 1, 0] : [0, -0.7, 0.37, -0.15, 0], 'clamp') + 'deg' },
+        { rotate: tilt * interpolate(t, beat, [0, 5, -2, 1, 0], 'clamp') + 'deg' },
       ],
     };
   });
@@ -179,17 +187,59 @@ function DiscoveryCount({ clock, ...props }: TallyProps & { clock: Clock }) {
   );
 }
 
-type CabinetProps = {
-  save: Save; width: number; height: number;
-} & ({ actions: Actions; clock?: never } | { actions?: never; clock?: Clock });
+function Plank({ slots, layout, target }: {
+  slots: Recipe[]; layout: PantryLayout; target?: Recipe;
+}) {
+  const { cell, plankH } = layout;
+  const rule = Math.min(2.5, plankH * 0.13);
+  return (
+    <View pointerEvents="none" aria-hidden style={[s.plank, { height: plankH }]}>
+      <View style={[StyleSheet.absoluteFill, s.wood, { borderTopWidth: rule, borderBottomWidth: rule }]} />
+      {slots.map(recipe => (
+        <View key={recipe.key} style={[s.digit, { width: cell }]}>
+          <View style={s.grain} />
+          {target?.index === recipe.index && <View style={[s.gold, { width: plankH * 1.75 }]} />}
+          <Text allowFontScaling={false} style={[s.number, { fontSize: plankH * 0.74, lineHeight: plankH }]}>
+            {recipe.index + 1}
+          </Text>
+        </View>
+      ))}
+    </View>
+  );
+}
 
-function Cabinet({ save, width, height, actions, clock }: CabinetProps) {
-  const layout = pantryLayout(width, height);
-  const { cabinet, edge, border, inner, cell, rowH, plankH, heading, available, trim, visibleRows } = layout;
-  const slots = pantrySlots(save);
+// Only mount the rows swept through on the way to this jar. Clipping their
+// translated parent keeps both directions of travel on the UI thread.
+function DiscoveryStrip({ clock, layout, children }: { clock?: Clock; layout: PantryLayout; children: ReactNode }) {
+  const { trim, firstRow, rowH, viewport, startOffset, offset, maxOffset } = layout;
+  const slide = useAnimatedStyle(() => ({
+    transform: [{ translateY: trim + firstRow * rowH - (clock ? scrollOffset(clock.value, layout) : offset) }],
+  }));
+  const track = viewport - trim - 12;
+  const thumbH = Math.max(18, track * viewport / (viewport + maxOffset));
+  const thumb = useAnimatedStyle(() => ({
+    opacity: clock ? interpolate(clock.value, [180, 260, shelfLock, flightImpact - 100], [0, 0.72, 0.72, 0], 'clamp') : 0,
+    transform: [{ translateY: clock && maxOffset ? (track - thumbH) * scrollOffset(clock.value, layout) / maxOffset : 0 }],
+  }));
+  return (
+    <>
+      <Animated.View testID="discovery-strip" style={[s.strip, slide]}>{children}</Animated.View>
+      {clock && startOffset !== offset && (
+        <Animated.View style={[s.thumb, { top: trim + 6, height: thumbH }, thumb]} />
+      )}
+    </>
+  );
+}
+
+type CabinetProps = {
+  save: Save; width: number; layout: PantryLayout;
+} & ({ actions: Actions; target?: never; clock?: never } | { actions?: never; target: Recipe; clock?: Clock });
+
+function Cabinet({ save, width, layout, actions, target, clock }: CabinetProps) {
+  const { cabinet, edge, border, inner, cell, rowH, heading, available, trim, offset, col } = layout;
   const earned = save.recent.length;
-  const total = slots.length;
-  const rowCount = Math.min(Math.ceil(total / 3), actions ? Infinity : visibleRows);
+  const total = recipes.length;
+  const suggested = actions && nextMystery(save);
   const show = (key?: string) => {
     actions?.feedback('lift');
     actions?.dispatch({ type: 'hint', key });
@@ -198,37 +248,53 @@ function Cabinet({ save, width, height, actions, clock }: CabinetProps) {
   const tally = clock ? <DiscoveryCount clock={clock} {...count} /> : <Tally {...count} />;
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const interactive = !!actions;
+  useLayoutEffect(() => {
+    // Web ignores contentOffset. Reposition only on open and size changes so
+    // the user can scroll freely even when other settings change.
+    scroll.current?.scrollTo({ x: 0, y: offset, animated: false });
+  }, [offset, available]);
   useEffect(() => {
     if (!interactive) return;
     const flash = setTimeout(() => scroll.current?.flashScrollIndicators?.(), 430);
     return () => clearTimeout(flash);
   }, [interactive, available]);
 
-  const tile = (recipe: Recipe, index: number) => {
+  const tile = (recipe: Recipe, hitRow: boolean) => {
     const props = { layout, save, recipe };
-    if (!actions && index === 0) return <NewName key={recipe.key} clock={clock} {...props} />;
-    const item = index < earned ? (
-      <Tile key={recipe.key} actions={actions} {...props} />
+    if (recipe.index === target?.index) return <LandingSlot clock={clock} {...props} />;
+    const item = save.jars[recipe.key] ? (
+      <Tile actions={actions} {...props} />
     ) : (
-      <MysteryTile key={recipe.key} layout={layout} slot={index + 1} total={total} suggested={index === earned}
+      <MysteryTile layout={layout} slot={recipe.index + 1} total={total} suggested={recipe.index === suggested?.index}
         onPress={actions ? () => show(recipe.key) : undefined} />
     );
-    return clock && index < 3 ? (
-      <Jolt key={recipe.key} index={index} cell={cell} clock={clock}>{item}</Jolt>
+    return clock && hitRow ? (
+      <Jolt col={col} distance={recipe.index % 3 - col} cell={cell} clock={clock}>{item}</Jolt>
     ) : item;
   };
-  const board = <View style={[s.plank, { height: plankH }]}><View style={s.grain} /></View>;
-  const rows = Array.from({ length: rowCount }, (_, r) => (
-    <View style={[s.row, { height: rowH }]} key={r}>
-      <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-        <Sprite xml={shelfBack} width={inner} height={rowH} />
+  const first = actions ? 0 : layout.firstRow;
+  const end = actions ? layout.rowCount : layout.endRow;
+  const rows = Array.from({ length: end - first }, (_, i) => {
+    const row = i + first;
+    const slots = recipes.slice(row * 3, row * 3 + 3);
+    const hitRow = row === layout.row;
+    const board = <Plank slots={slots} layout={layout} target={target} />;
+    return (
+      <View style={[s.row, { height: rowH }]} key={row}>
+        <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+          <Sprite xml={shelfBack} width={inner} height={rowH} />
+        </View>
+        <View style={s.slots}>
+          {slots.map(recipe => (
+            <View key={recipe.key} testID={`pantry-slot-${recipe.index}`} style={{ width: cell, height: layout.tileH }}>
+              {tile(recipe, hitRow)}
+            </View>
+          ))}
+        </View>
+        {clock && hitRow ? <Jolt clock={clock} cell={cell} col={col}>{board}</Jolt> : board}
       </View>
-      <View style={s.slots}>
-        {slots.slice(r * 3, r * 3 + 3).map((recipe, i) => tile(recipe, r * 3 + i))}
-      </View>
-      {clock && !r ? <Jolt clock={clock} cell={cell} index={0}>{board}</Jolt> : board}
-    </View>
-  ));
+    );
+  });
 
   return (
     <>
@@ -247,16 +313,16 @@ function Cabinet({ save, width, height, actions, clock }: CabinetProps) {
         borderRadius: edge * 1.9, borderWidth: 4,
       }]}>
         <View style={[s.inside, { borderWidth: border }]}>
-          <View style={{ position: 'absolute', zIndex: 1 }} pointerEvents="none">
+          <View style={s.valance} pointerEvents="none">
             <Sprite width={inner} height={trim} xml={valance} />
           </View>
           {actions ? (
             <ScrollView ref={scroll} testID="pantry-scroll" showsVerticalScrollIndicator overScrollMode="auto"
-              contentContainerStyle={{ paddingTop: trim }}>
+              contentOffset={{ x: 0, y: offset }} contentContainerStyle={{ paddingTop: trim }}>
               {rows}
             </ScrollView>
           ) : (
-            <View style={{ paddingTop: trim }}>{rows}</View>
+            <DiscoveryStrip layout={layout} clock={clock}>{rows}</DiscoveryStrip>
           )}
         </View>
         {[edge * 1.46, cabinet - edge * 2.55].map(left => (
@@ -269,21 +335,24 @@ function Cabinet({ save, width, height, actions, clock }: CabinetProps) {
 
 export function Pantry(props: ScreenProps & { height: number }) {
   const { game, layout: { w }, height } = props;
+  const focus = game.screen === 'shelf' && game.previous.screen === 'taste'
+    ? game.previous.recipe : findRecipe(game.save.recent[0]);
+  const layout = pantryLayout(w, height, focus?.index ?? 0, recipes.length);
   return (
     <Arrival from={-32} scale={0.95} style={{ width: w, height, alignItems: 'center' }}>
-      <Cabinet save={game.save} width={w} height={height} actions={props} />
+      <Cabinet save={game.save} width={w} layout={layout} actions={props} />
     </Arrival>
   );
 }
 
-export function DiscoveryShelf({ save, width, height, clock }: {
-  save: Save; width: number; height: number; clock: Clock;
+export function DiscoveryShelf({ save, width, height, clock, recipe, layout }: {
+  save: Save; width: number; height: number; clock: Clock; recipe: Recipe; layout: PantryLayout;
 }) {
   const reduced = useReducedMotion();
   return (
     <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
       aria-hidden style={[s.center, { width, height }]}>
-      <Cabinet save={save} width={width} height={height} clock={reduced ? undefined : clock} />
+      <Cabinet save={save} width={width} layout={layout} target={recipe} clock={reduced ? undefined : clock} />
     </View>
   );
 }
@@ -298,10 +367,17 @@ const s = StyleSheet.create({
   check: { position: 'absolute', right: 0, bottom: 0 },
   cabinet: { backgroundColor: '#ffba64', borderColor: ink, boxShadow: 'inset 0 5px 0 #ffe39a, inset 0 -5px 0 #e48645, 0 4px 0 #361e24, 0 10px 0 #92442e40' },
   inside: { flex: 1, backgroundColor: '#ffe3a4', borderColor: ink, borderRadius: 14, overflow: 'hidden' },
-  row: { justifyContent: 'flex-end', boxShadow: 'inset 0 8px 0 #a1512440, inset 5px 0 0 #a151241f, inset -5px 0 0 #a151241f' },
-  slots: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
-  plank: { backgroundColor: '#ffbd65', borderTopWidth: 2.5, borderBottomWidth: 2.5, borderColor: ink, boxShadow: 'inset 0 3px 0 #fff0a2' },
-  grain: { backgroundColor: '#fff2b8', width: '24%', height: '36%', marginTop: 2, marginLeft: 10, borderRadius: 6 },
+  valance: { position: 'absolute', zIndex: 1, backgroundColor: '#ffe3a4' },
+  strip: { position: 'absolute', left: 0, right: 0, top: 0, flexShrink: 0 },
+  thumb: { position: 'absolute', right: 2, width: 4, borderRadius: 3, backgroundColor: '#784021' },
+  row: { flexShrink: 0, justifyContent: 'flex-end', boxShadow: 'inset 0 8px 0 #a1512440, inset 5px 0 0 #a151241f, inset -5px 0 0 #a151241f' },
+  slots: { flexDirection: 'row', alignItems: 'center', flexShrink: 0 },
+  plank: { flexDirection: 'row', backgroundColor: '#ffbd65' },
+  wood: { borderColor: ink, boxShadow: 'inset 0 2px 0 #fff0a2' },
+  digit: { alignItems: 'center', justifyContent: 'center' },
+  number: { fontFamily: 'Fredoka', color: '#773b20', includeFontPadding: false },
+  gold: { position: 'absolute', height: '74%', borderRadius: 16, backgroundColor: '#ffed73' },
+  grain: { position: 'absolute', left: '8%', backgroundColor: '#fff2b8', width: '19%', height: '19%', borderRadius: 6 },
   nail: { width: 6, height: 6, position: 'absolute', backgroundColor: '#85442e', borderRadius: 8 },
   name: { fontFamily: 'Fredoka', textAlign: 'center', color: ink, letterSpacing: -0.36, includeFontPadding: false },
   count: { position: 'absolute', top: 1, right: -4, alignItems: 'center', justifyContent: 'center', backgroundColor: '#ffe457', borderWidth: 2, borderColor: ink, paddingHorizontal: 3 },

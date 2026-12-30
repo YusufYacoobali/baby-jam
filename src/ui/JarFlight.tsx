@@ -10,13 +10,13 @@ import { Jar, Sprite } from './Art';
 import { GameCanvas } from './GameCanvas';
 import { Shadow } from './Motion';
 import { drawFlight, flightArt } from './flightArt';
-import { flightImpact as hit, flightPose, flightRest, progress, revealFill, type FlightPath } from './flightMotion';
+import { flightCanvasHeight, flightImpact as hit, flightPose, flightRest, progress, revealFill, type FlightPath } from './flightMotion';
 import { labelLayout } from './layout';
 import { mysteryJar } from './pantryArt';
-import { pantryLayout } from './pantryLayout';
+import { shelfLock, type PantryLayout } from './pantryLayout';
 
 type Props = {
-  width: number; height: number; recipe: Recipe; save: Save; clock: SharedValue<number>;
+  width: number; height: number; layout: PantryLayout; recipe: Recipe; save: Save; clock: SharedValue<number>;
 };
 const web = Platform.OS === 'web';
 const glint = wrap(`
@@ -54,19 +54,17 @@ function FlightLights({ path, clock, recipe }: Pick<Props, 'clock' | 'recipe'> &
       });
     };
   }, [frame]);
-  // The only moving art is the arc and the first row. Avoid a full-screen
-  // surface, especially on long screens and tablets.
   return (
-    <GameCanvas width={path.width} height={Math.max(path.centerY + path.jar * 0.45, path.width * 0.98)}>
+    <GameCanvas width={path.width} height={flightCanvasHeight(path)}>
       <Picture picture={frame} />
     </GameCanvas>
   );
 }
 
-export function JarFlight({ width, height, recipe, save, clock }: Props) {
+export function JarFlight({ width, height, layout, recipe, save, clock }: Props) {
   const { centerY, jar } = labelLayout(width, height);
-  const { targetX, targetY, jarSize, mysterySize, mysteryY } = pantryLayout(width, height);
-  const path = { width, centerY, jar, targetX, targetY, jarSize };
+  const { targetX, targetY, jarSize, mysterySize, mysteryY } = layout;
+  const path = { width, height, centerY, jar, targetX, targetY, jarSize };
   const reduced = useReducedMotion();
   const jarProps = { recipe, label: save.labels?.[recipe.key], texture: save.textures[recipe.key] };
   const takeoff = useAnimatedStyle(() => {
@@ -96,18 +94,20 @@ export function JarFlight({ width, height, recipe, save, clock }: Props) {
   }));
   const target = useAnimatedStyle(() => {
     const t = reduced ? flightRest : clock.value;
-    const appear = progress(t, 311, 419);
-    const align = progress(t, 838, hit);
-    const beats = [311, 437, 527, 738, 850, hit, 1017, 1140, 1262, 1370, 1502, 1640];
+    // Pantry hands over its scrolling silhouette at shelfLock. Start with
+    // the same dimensions and shadow, then spring forward to meet the jar.
+    const align = progress(t, hit - 112, hit);
+    const beats = [shelfLock, shelfLock + 116, hit - 314, hit - 212, hit - 100, hit,
+      hit + 67, hit + 190, hit + 312, hit + 420, hit + 552, hit + 690];
     const size = 1 - (1 - mysterySize / jarSize) * (1 - align);
-    const sy = interpolate(t, beats, [0.37, 1.1, 1, 1.08, 0.93, 1, 0.68, 1.26, 0.91, 1.08, 0.978, 1], 'clamp');
-    const sx = interpolate(t, beats, [0.37, 1.09, 1, 1.08, 0.97, 1, 1.18, 1.02, 1.08, 0.98, 1.017, 1], 'clamp');
+    const sy = interpolate(t, beats, [1, 1.1, 1, 1.08, 0.93, 1, 0.68, 1.26, 0.91, 1.08, 0.978, 1], 'clamp');
+    const sx = interpolate(t, beats, [1, 1.09, 1, 1.08, 0.97, 1, 1.18, 1.02, 1.08, 0.98, 1.017, 1], 'clamp');
     return {
-      opacity: appear,
+      opacity: t >= shelfLock ? 1 : 0,
       transform: [
         { translateY: (mysteryY - targetY) * (1 - align) + (1 - sy) * jarSize * 0.47
           - jarSize * interpolate(t, beats, [0, 0, 0, 0, 0, 0, 0, 0.09, 0, 0.025, 0, 0], 'clamp') },
-        { rotate: interpolate(t, beats, [-9, 5, -2, 3, -4, 0, 3, -8, 4, -2, 1, 0], 'clamp') + 'deg' },
+        { rotate: interpolate(t, beats, [0, 5, -2, 3, -4, 0, 3, -8, 4, -2, 1, 0], 'clamp') + 'deg' },
         { scaleX: sx * size }, { scaleY: sy * size },
       ],
     };
@@ -135,7 +135,7 @@ export function JarFlight({ width, height, recipe, save, clock }: Props) {
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="none" aria-hidden>
       {!reduced && <FlightLights clock={clock} path={path} recipe={recipe} />}
-      <Animated.View style={[{
+      <Animated.View testID="discovery-target" style={[{
         position: 'absolute', left: targetX - jarSize / 2, top: targetY - jarSize / 2, width: jarSize, height: jarSize,
       }, target]}>
         <Shadow width={jarSize * 0.87} />
