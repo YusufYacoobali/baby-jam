@@ -206,14 +206,20 @@ def play(page, origin, snapshots, tilt=False):
     photo('08-pour')
     step(24)
     assert not collection(), 'The jar must stay open until 20 seconds of flow'
-    step(16)
-    advance(700)
-    see('Taste jam')
+    for _ in range(30):
+        if page.get_by_label('Taste jam', exact=True).count():
+            break
+        step(1, 120)
     see('Congrats! Pink Lemonade. New jam!')
+    calm = page.evaluate("matchMedia('(prefers-reduced-motion: reduce)').matches")
+    assert count('reward') == 0
+    advance(600)
+    assert count('reward') == (0 if calm else 1)
     photo('09-congrats')
     assert collection() == {'04': 1}, 'The jar should already be saved'
     press(point('Rainbow sticker'))
     assert not page.get_by_label('Congrats! Pink Lemonade. New jam!', exact=True).count()
+    assert page.locator('canvas').count() == 0
     photo('09-label')
     press(point('Name your jam'))
     see('Jar name')
@@ -280,6 +286,8 @@ def play(page, origin, snapshots, tilt=False):
     assert count('boing') == boings + 2 and count('slurp') == 1
     press(point('Edit jar label'))
     advance(450)
+    assert not page.locator('[aria-label^="Congrats!"]').count()
+    assert count('reward') == (0 if calm else 1)
     press(point('Bunny sticker'))
     press(point('Taste jam'))
     advance(500)

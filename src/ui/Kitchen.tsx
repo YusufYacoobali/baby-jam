@@ -1,7 +1,7 @@
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState, type Dispatch } from 'react';
 import { BackHandler, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import { useSharedValue } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Action, Game } from '../game/game';
 import { pourLayout } from '../game/pour';
@@ -18,6 +18,8 @@ import { Room } from './Room';
 import { standLayout } from './Stand';
 import { Taste, tastingLayout } from './Taste';
 import { kitchenLayout, labelLayout } from './layout';
+import { jamAward } from './jamAward';
+import { rewardMotion } from './rewardMotion';
 
 type Props = { game: Game; dispatch: Dispatch<Action>; offline: boolean };
 
@@ -30,6 +32,21 @@ export function Kitchen({ game, dispatch, offline }: Props) {
   const { screen } = game;
   const { w, y } = layout;
   const room = usable - y;
+  // One clock drives both depths. Zoom the room through the edges of the
+  // screen, but only translate the toys so the name and buttons stay in view.
+  const reveal = useSharedValue(0);
+  const reduced = useReducedMotion();
+  const tier = screen === 'label' && !reduced ? jamAward(game)?.tier : undefined;
+  const camera = useAnimatedStyle(() => {
+    if (tier === undefined) return { transform: [] };
+    const { x, y, rotation, scale } = rewardMotion(reveal.value, tier, w);
+    return { transform: [{ translateX: x }, { translateY: y }, { rotate: rotation + 'deg' }, { scale }] };
+  });
+  const recoil = useAnimatedStyle(() => {
+    if (tier === undefined) return { transform: [] };
+    const { x, y } = rewardMotion(reveal.value, tier, w);
+    return { transform: [{ translateX: x * 0.82 }, { translateY: y * 0.82 }] };
+  });
   const left = insets.left + (width - insets.left - insets.right - w) / 2;
   const pouring = screen === 'mash' && game.pouring;
   const rack = standLayout(w, layout.stand);
@@ -59,14 +76,17 @@ export function Kitchen({ game, dispatch, offline }: Props) {
   return (
     <View style={s.page}>
       <StatusBar style="dark" />
-      <Room width={width} height={height} unit={w} counter={insets.top + counter} />
+      <Animated.View style={[StyleSheet.absoluteFill, camera]} pointerEvents="none">
+        <Room width={width} height={height} unit={w} counter={insets.top + counter} />
+      </Animated.View>
       {/* Draw the bowl from the physical top edge. Only controls and the
           playable area need to stay below a camera cutout. */}
       {pouring && <View style={{ position: 'absolute', left, top: 0, width: w, height: usable + insets.top }}>
         <PourScene recipe={game.recipe} texture={game.texture} width={w} height={room} header={insets.top + y}
           sound={game.save.sound} feedback={feedback} onCollect={() => dispatch({ type: 'collect' })} />
       </View>}
-      <View pointerEvents="box-none" style={{ position: 'absolute', width: w, height: usable, top: insets.top, left }}>
+      <Animated.View pointerEvents="box-none"
+        style={[{ position: 'absolute', width: w, height: usable, top: insets.top, left }, recoil]}>
         <Header {...props} />
         {game.selected.length > 0 && (screen === 'pick' || (screen === 'mash' && !pouring && !!entry)) && (
           <StartPad bowl={rack.bowl} top={y} selected={game.selected} drag={drag} covered={screen !== 'pick'} onStart={start} />
@@ -75,12 +95,12 @@ export function Kitchen({ game, dispatch, offline }: Props) {
           <View collapsable={false} pointerEvents={pouring ? 'none' : 'auto'}
             style={{ position: 'absolute', zIndex: 3, top: y, width: w, height: room }}>
             {game.screen === 'mash' && <MashStation {...props} game={game} height={room} entry={entry} />}
-            {game.screen === 'label' && <Label {...props} game={game} height={room} />}
+            {game.screen === 'label' && <Label {...props} game={game} height={room} reveal={reveal} />}
             {game.screen === 'taste' && <Taste {...props} game={game} height={room} mode={mode} onMode={setMode} />}
             {game.screen === 'shelf' && <Pantry {...props} height={room} />}
           </View>
         )}
-      </View>
+      </Animated.View>
       {offline && <Text numberOfLines={1} style={[s.warning, { bottom: insets.bottom }]}
         accessibilityLiveRegion="polite">Can’t save on this device right now</Text>}
     </View>

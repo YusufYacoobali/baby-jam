@@ -1,19 +1,22 @@
 import { useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSpring } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, type SharedValue } from 'react-native-reanimated';
 import { cleanLabel, nameLimit, stickers, type Game } from '../game/game';
 import { pourLayout } from '../game/pour';
 import { ink, Jar, paper, Sprite } from './Art';
 import { JamCelebration, useJamCelebration } from './JamCelebration';
 import { Arrival, Glint, Shadow, Toy } from './Motion';
+import { StarBurst } from './StarBurst';
 import type { ScreenProps } from './Rack';
 import { fittedName, labelLayout } from './layout';
 import { check } from './pantryArt';
 import { nextArt, pencilArt, stickerArt } from './stickers';
 
-type Props = Omit<ScreenProps, 'game'> & { game: Extract<Game, { screen: 'label' }>; height: number };
+type Props = Omit<ScreenProps, 'game'> & {
+  game: Extract<Game, { screen: 'label' }>; height: number; reveal: SharedValue<number>;
+};
 
-export function Label({ game, layout: { w }, feedback, dispatch, height }: Props) {
+export function Label({ game, layout: { w }, feedback, dispatch, height, reveal }: Props) {
   const { recipe, save, fresh } = game;
   const original = save.labels?.[recipe.key];
   const [name, setName] = useState(original?.name ?? '');
@@ -25,7 +28,7 @@ export function Label({ game, layout: { w }, feedback, dispatch, height }: Props
   const travel = from.centerY - centerY;
   const grow = from.jar / jar;
   const reduced = useReducedMotion();
-  const celebration = useJamCelebration(game, feedback);
+  const celebration = useJamCelebration(game, feedback, reveal);
   const t = useSharedValue(fresh && !reduced ? 0 : 1);
   const rubber = useSharedValue(0);
   useEffect(() => {
@@ -70,6 +73,9 @@ export function Label({ game, layout: { w }, feedback, dispatch, height }: Props
           </Animated.View>
         </Toy>
       </Animated.View>
+      {celebration.badge && !reduced && (
+        <StarBurst clock={reveal} width={w} height={height} centerY={centerY} tier={celebration.badge.tier} />
+      )}
       {celebration.badge && (
         <JamCelebration {...celebration.badge} width={Math.min(w * 0.955, height * 0.54)} centerY={centerY} />
       )}

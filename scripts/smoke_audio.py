@@ -83,7 +83,7 @@ PROBE = """
   }
   // The game prepares at most one effect each frame. Sample after a full bank.
   p.settle = async () => {
-    for (let i = 0; i < 14; i++) await new Promise(requestAnimationFrame)
+    for (let i = 0; i < 16; i++) await new Promise(requestAnimationFrame)
     return p.sounds.map(p.name)
   }
   p.summary = () => ({
@@ -183,7 +183,7 @@ def exercise(page, origin, drag, inspect):
         button('Squish the fruit').focus()
         if check_effects:
             names = page.evaluate('audit.settle()')
-            assert len(names) == 14 and {'pour', 'jar', 'lid', 'slurp'} <= set(names), names
+            assert len(names) == 15 and {'pour', 'jar', 'lid', 'slurp', 'reward'} <= set(names), names
             inspect('mashing')
         page.keyboard.press('Space')
         page.keyboard.press('Space')

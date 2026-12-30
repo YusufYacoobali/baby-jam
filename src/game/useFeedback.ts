@@ -15,12 +15,14 @@ const clips = {
   pop2: require('../../assets/audio/pop.wav'),
   lid: require('../../assets/audio/lid.wav'),
   pour: require('../../assets/audio/pour.wav'),
+  reward: require('../../assets/audio/reward.wav'),
   crunch: require('../../assets/audio/crunch.wav'),
   slurp: require('../../assets/audio/slurp.wav'),
 };
 
 type Clip = keyof typeof clips;
-type Cue = Clip | 'squeeze' | 'swirl' | 'heartbeat' | 'bubble' | 'shuffle' | 'snap' | 'celebrate'
+type Cue = Clip | 'squeeze' | 'swirl' | 'heartbeat' | 'bubble' | 'shuffle' | 'snap'
+  | 'windup' | 'celebrate' | 'cheer' | 'settle' | 'silenceReward'
   | 'return' | 'bonk' | 'empty' | 'full' | 'land' | 'start' | 'mute' | 'unmute' | 'cancel';
 export type Feedback = (kind: Cue, id?: number) => void;
 
@@ -76,7 +78,7 @@ function prepare(bank: Bank, name: Clip) {
 // per frame and only for the part of the kitchen the player is approaching.
 function createWarmer(voices: Bank, allowed: () => boolean) {
   const order: Clip[] = ['pick', 'lift', 'pop2', 'boing', 'squish', 'pop', 'burst', 'splat', 'crunch',
-    'pour', 'lid', 'jar', 'slurp'];
+    'pour', 'lid', 'jar', 'slurp', 'reward'];
   let next = 0;
   let end = 4;
   let frame: number | undefined;
@@ -119,10 +121,20 @@ function androidPulse(kind: 'lid' | 'burst') {
 
 function pulse(kind: Cue, id: number) {
   if (Platform.OS === 'web') return;
-  if (kind === 'celebrate') {
+  if (kind === 'windup') {
     const effect = Platform.OS === 'android'
-      ? Haptics.performAndroidHapticsAsync(androidPulse(id ? 'lid' : 'burst'))
-      : id ? Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
+      ? Haptics.performAndroidHapticsAsync(Haptics.AndroidHaptics.Clock_Tick)
+      : Haptics.selectionAsync();
+    void effect.catch(() => {});
+  } else if (kind === 'celebrate') {
+    const effect = Platform.OS === 'android'
+      ? Haptics.performAndroidHapticsAsync(Haptics.AndroidHaptics.Long_Press)
+      : Haptics.impactAsync(id ? Haptics.ImpactFeedbackStyle.Heavy : Haptics.ImpactFeedbackStyle.Medium);
+    void effect.catch(() => {});
+  } else if (kind === 'cheer' || (kind === 'settle' && id)) {
+    const effect = Platform.OS === 'android'
+      ? Haptics.performAndroidHapticsAsync(androidPulse('lid'))
+      : kind === 'settle' && id === 2 ? Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
         : Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     void effect.catch(() => {});
   } else if (kind === 'lid' || kind === 'burst') {
@@ -144,6 +156,7 @@ export function useFeedback(enabled: boolean): Feedback {
   const bank = useRef<Bank>(new Map());
   const count = useRef(0);
   const lastPop = useRef(0);
+  const windup = useRef(0);
   const sound = useRef(enabled);
   const active = useRef(true);
   const room = useRef<ReturnType<typeof createRoomTone> | null>(null);
@@ -202,6 +215,15 @@ export function useFeedback(enabled: boolean): Feedback {
   }, [enabled]);
 
   return useCallback((kind: Cue, id = 0) => {
+    if (kind === 'silenceReward') {
+      hush(bank.current, 'reward');
+      // The pencil can reuse this voice before the sticker unmounts.
+      if (windup.current && bank.current.get('lift')?.version === windup.current) {
+        hush(bank.current, 'lift');
+      }
+      windup.current = 0;
+      return;
+    }
     if (kind === 'cancel') {
       hush(bank.current, 'pour');
       return;
@@ -225,6 +247,7 @@ export function useFeedback(enabled: boolean): Feedback {
       const voice = prepare(bank.current, name);
       const { player } = voice;
       const ticket = ++voice.version;
+      if (kind === 'windup') windup.current = ticket;
       player.volume = volume;
       player.setPlaybackRate(pitch);
       if (player.currentTime === 0) {
@@ -253,9 +276,11 @@ export function useFeedback(enabled: boolean): Feedback {
       case 'snap':
         hush(bank.current, 'pour');
         return play('pick', 0.79, 0.25);
-      case 'celebrate':
-        play('boing', 1.18 + id * 0.09, 0.28);
-        if (id) play('jar', id === 2 ? 1.28 : 1, 0.8);
+      case 'windup': return play('lift', 0.87, 0.39);
+      case 'cheer': return play('jar', 1.06, 0.8);
+      case 'celebrate': return play('reward', id === 2 ? 0.95 : id === 1 ? 1 : 1.1, id ? 0.79 : 0.63);
+      case 'settle':
+        if (id === 2) play('jar', 1.27, 0.93);
         return;
       case 'lid':
         hush(bank.current, 'pour');
