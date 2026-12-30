@@ -3,7 +3,7 @@ import { useEffect, useState, type Dispatch } from 'react';
 import { BackHandler, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import type { Action, Game } from '../game/game';
+import { showingDiscovery, type Action, type Game } from '../game/game';
 import { pourLayout } from '../game/pour';
 import { useFeedback } from '../game/useFeedback';
 import { StartPad, type MashEntry } from '../mash/StartPad';
@@ -50,8 +50,9 @@ export function Kitchen({ game, dispatch, offline }: Props) {
   const left = insets.left + (width - insets.left - insets.right - w) / 2;
   const pouring = screen === 'mash' && game.pouring;
   const rack = standLayout(w, layout.stand);
+  const collecting = showingDiscovery(game);
   const counter = screen === 'mash' ? (game.pouring ? y + pourLayout(w, room).counter : layout.header * 1.52)
-    : screen === 'label' ? y + labelLayout(w, room).counter
+    : screen === 'label' && !collecting ? y + labelLayout(w, room).counter
     : screen === 'taste' ? y + tastingLayout(w, room).table
     : y + rack.bowl.rimY + w * 0.023;
   const props = { game, dispatch, feedback, layout };
@@ -67,11 +68,11 @@ export function Kitchen({ game, dispatch, offline }: Props) {
   useEffect(() => {
     if (screen === 'pick') return;
     const handler = BackHandler.addEventListener('hardwareBackPress', () => {
-      dispatch({ type: 'back' });
+      dispatch({ type: screen === 'label' && !collecting ? 'skipLabel' : 'back' });
       return true;
     });
     return () => handler.remove();
-  }, [screen, dispatch]);
+  }, [screen, dispatch, collecting]);
 
   return (
     <View style={s.page}>

@@ -16,6 +16,7 @@ const clips = {
   lid: require('../../assets/audio/lid.wav'),
   pour: require('../../assets/audio/pour.wav'),
   reward: require('../../assets/audio/reward.wav'),
+  shelf: require('../../assets/audio/shelf.wav'),
   crunch: require('../../assets/audio/crunch.wav'),
   slurp: require('../../assets/audio/slurp.wav'),
 };
@@ -23,10 +24,11 @@ const clips = {
 type Clip = keyof typeof clips;
 type Cue = Clip | 'squeeze' | 'swirl' | 'heartbeat' | 'bubble' | 'shuffle' | 'snap'
   | 'windup' | 'celebrate' | 'cheer' | 'settle' | 'silenceReward'
+  | 'shelfLift' | 'shelfHit' | 'shelfTick' | 'shelfCalm' | 'shelfCancel'
   | 'return' | 'bonk' | 'empty' | 'full' | 'land' | 'start' | 'mute' | 'unmute' | 'cancel';
 export type Feedback = (kind: Cue, id?: number) => void;
 
-type Voice = { player: AudioPlayer; version: number };
+type Voice = { player: AudioPlayer; version: number; owner?: Clip };
 type Bank = Map<Clip, Voice>;
 
 // The room is a single, crossfaded 39-second recording, mixed quietly in
@@ -61,7 +63,7 @@ function createRoomTone() {
   };
 }
 
-function prepare(bank: Bank, name: Clip) {
+function prepare(bank: Bank, name: Clip): Voice {
   const existing = bank.get(name);
   if (existing) return existing;
   const player = createAudioPlayer(clips[name], {
@@ -78,7 +80,7 @@ function prepare(bank: Bank, name: Clip) {
 // per frame and only for the part of the kitchen the player is approaching.
 function createWarmer(voices: Bank, allowed: () => boolean) {
   const order: Clip[] = ['pick', 'lift', 'pop2', 'boing', 'squish', 'pop', 'burst', 'splat', 'crunch',
-    'pour', 'lid', 'jar', 'slurp', 'reward'];
+    'pour', 'lid', 'jar', 'slurp', 'reward', 'shelf'];
   let next = 0;
   let end = 4;
   let frame: number | undefined;
@@ -102,9 +104,12 @@ function createWarmer(voices: Bank, allowed: () => boolean) {
   };
 }
 
-function hush(bank: Bank, name?: Clip) {
-  for (const [key, voice] of bank) {
-    if (name && key !== name) continue;
+// A reused player belongs to its latest cue. Closing the shelf must cancel
+// pending seeks, but leave a fresh pencil tap on the same player alone.
+function hush(bank: Bank, owner?: Clip) {
+  for (const voice of bank.values()) {
+    if (owner && voice.owner !== owner) continue;
+    voice.owner = undefined;
     voice.version++;
     voice.player.pause();
   }
@@ -121,7 +126,18 @@ function androidPulse(kind: 'lid' | 'burst') {
 
 function pulse(kind: Cue, id: number) {
   if (Platform.OS === 'web') return;
-  if (kind === 'windup') {
+  if (kind === 'shelfLift') {
+    const { Gesture_Start, Clock_Tick } = Haptics.AndroidHaptics;
+    const effect = Platform.OS === 'android'
+      ? Haptics.performAndroidHapticsAsync(Number(Platform.Version) >= 30 ? Gesture_Start : Clock_Tick)
+      : Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Soft);
+    void effect.catch(() => {});
+  } else if (kind === 'shelfHit') {
+    const effect = Platform.OS === 'android'
+      ? Haptics.performAndroidHapticsAsync(Haptics.AndroidHaptics.Long_Press)
+      : Haptics.impactAsync(id === 2 ? Haptics.ImpactFeedbackStyle.Heavy : Haptics.ImpactFeedbackStyle.Rigid);
+    void effect.catch(() => {});
+  } else if (kind === 'windup' || kind === 'shelfTick' || kind === 'shelfCalm') {
     const effect = Platform.OS === 'android'
       ? Haptics.performAndroidHapticsAsync(Haptics.AndroidHaptics.Clock_Tick)
       : Haptics.selectionAsync();
@@ -156,7 +172,6 @@ export function useFeedback(enabled: boolean): Feedback {
   const bank = useRef<Bank>(new Map());
   const count = useRef(0);
   const lastPop = useRef(0);
-  const windup = useRef(0);
   const sound = useRef(enabled);
   const active = useRef(true);
   const room = useRef<ReturnType<typeof createRoomTone> | null>(null);
@@ -215,13 +230,8 @@ export function useFeedback(enabled: boolean): Feedback {
   }, [enabled]);
 
   return useCallback((kind: Cue, id = 0) => {
-    if (kind === 'silenceReward') {
-      hush(bank.current, 'reward');
-      // The pencil can reuse this voice before the sticker unmounts.
-      if (windup.current && bank.current.get('lift')?.version === windup.current) {
-        hush(bank.current, 'lift');
-      }
-      windup.current = 0;
+    if (kind === 'silenceReward' || kind === 'shelfCancel') {
+      hush(bank.current, kind === 'silenceReward' ? 'reward' : 'shelf');
       return;
     }
     if (kind === 'cancel') {
@@ -242,12 +252,12 @@ export function useFeedback(enabled: boolean): Feedback {
     if (Platform.OS === 'web' && navigator.userActivation?.hasBeenActive === false) return;
     room.current?.start();
     if (kind === 'pick' || kind === 'start') warmer.current?.start(kind);
-    const play = (name: Clip, pitch = 1, volume = 0.62) => {
+    const play = (name: Clip, pitch = 1, volume = 0.62, owner = name) => {
       // On Android isLoaded is false once a clip ends. A seek is still valid.
       const voice = prepare(bank.current, name);
       const { player } = voice;
       const ticket = ++voice.version;
-      if (kind === 'windup') windup.current = ticket;
+      voice.owner = owner;
       player.volume = volume;
       player.setPlaybackRate(pitch);
       if (player.currentTime === 0) {
@@ -276,12 +286,18 @@ export function useFeedback(enabled: boolean): Feedback {
       case 'snap':
         hush(bank.current, 'pour');
         return play('pick', 0.79, 0.25);
-      case 'windup': return play('lift', 0.87, 0.39);
-      case 'cheer': return play('jar', 1.06, 0.8);
+      case 'windup': return play('lift', 0.87, 0.39, 'reward');
+      case 'cheer': return play('jar', 1.06, 0.8, 'reward');
       case 'celebrate': return play('reward', id === 2 ? 0.95 : id === 1 ? 1 : 1.1, id ? 0.79 : 0.63);
       case 'settle':
-        if (id === 2) play('jar', 1.27, 0.93);
+        if (id === 2) play('jar', 1.27, 0.93, 'reward');
         return;
+      case 'shelfLift':
+        play('boing', 1.05, 0.16, 'shelf');
+        return play('lift', 0.67, 0.56, 'shelf');
+      case 'shelfHit': return play('shelf', id === 2 ? 0.92 : 1, id === 2 ? 0.78 : 0.7);
+      case 'shelfTick': return play('pick', id === 2 ? 1.65 : 1.44, 0.44, 'shelf');
+      case 'shelfCalm': return play('pick', 1.18, 0.32, 'shelf');
       case 'lid':
         hush(bank.current, 'pour');
         return play('lid', 1, 0.86);

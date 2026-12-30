@@ -7,6 +7,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { star, wrap } from '../../prototype/art.js';
+import { showingDiscovery } from '../game/game';
 import type { Feedback } from '../game/useFeedback';
 import { ink, Sprite } from './Art';
 import { jamAward, type Batch, type JamAward } from './jamAward';
@@ -20,8 +21,9 @@ type Part = { unit: number; clock: Clock };
 
 // Tap-through, timeout and screen changes all stop the same clock. A native
 // frame can arrive late on the JS thread, so only the active stamp may sound.
-export function useJamCelebration(game: Batch, feedback: Feedback, clock: Clock) {
+export function useJamCelebration(game: Batch, feedback: Feedback, clock: Clock, onDiscover: () => void) {
   const [award, setAward] = useState(() => jamAward(game));
+  const collecting = showingDiscovery(game);
   const reduced = useReducedMotion();
   const phase = useRef(0);
   const impactAt = useRef(0);
@@ -51,7 +53,7 @@ export function useJamCelebration(game: Batch, feedback: Feedback, clock: Clock)
   });
   useEffect(() => {
     if (!award || dismissed.current) return;
-    if (AppState.currentState && AppState.currentState !== 'active') {
+    if (collecting || (AppState.currentState && AppState.currentState !== 'active')) {
       dismiss();
       return;
     }
@@ -67,7 +69,11 @@ export function useJamCelebration(game: Batch, feedback: Feedback, clock: Clock)
       feedback('windup', award.tier);
       clock.value = withTiming(end, { duration: end, easing: Easing.linear });
     }
-    const clear = setTimeout(dismiss, end);
+    const clear = setTimeout(() => {
+      if (dismissed.current) return;
+      dismiss();
+      if (award.tier) onDiscover();
+    }, end);
     return () => {
       phase.current = -1;
       app.remove();
@@ -78,7 +84,7 @@ export function useJamCelebration(game: Batch, feedback: Feedback, clock: Clock)
       clock.value = 0;
       feedback('silenceReward');
     };
-  }, [award, clock, reduced, feedback, cue, dismiss]);
+  }, [award, clock, reduced, feedback, cue, dismiss, onDiscover, collecting]);
   const show = !!award;
   const jarMotion = useAnimatedStyle(() => ({
     transform: [{ scale: !show || reduced ? 1 :

@@ -183,7 +183,7 @@ def exercise(page, origin, drag, inspect):
         button('Squish the fruit').focus()
         if check_effects:
             names = page.evaluate('audit.settle()')
-            assert len(names) == 15 and {'pour', 'jar', 'lid', 'slurp', 'reward'} <= set(names), names
+            assert len(names) == 16 and {'pour', 'jar', 'lid', 'slurp', 'reward', 'shelf'} <= set(names), names
             inspect('mashing')
         page.keyboard.press('Space')
         page.keyboard.press('Space')

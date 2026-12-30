@@ -35,7 +35,7 @@ type Serving = { recipe: Recipe; fresh: boolean; traitsActive: boolean };
 type Counter = { screen: 'pick' } | ({ screen: 'taste' } & Serving);
 type Phase =
   | Counter
-  | ({ screen: 'label' } & Serving)
+  | ({ screen: 'label'; discovery?: 'pending' | 'show' | 'serve' } & Serving)
   | { screen: 'shelf'; previous: Counter }
   | { screen: 'mash'; recipe: Recipe; initialId?: number; burst: number[]; texture: Texture; ready: boolean; pouring: boolean };
 
@@ -51,7 +51,8 @@ export type Action =
   | { type: 'taste' | 'shuffle'; key: string }
   | { type: 'label'; label: JarLabel }
   | { type: 'hint'; key?: string }
-  | { type: 'sound' | 'ready' | 'pour' | 'silky' | 'collect' | 'shelf' | 'back' | 'bite' | 'remix' | 'edit' };
+  | { type: 'sound' | 'ready' | 'pour' | 'silky' | 'collect' | 'shelf' | 'back' | 'bite' | 'remix' | 'edit'
+      | 'showDiscovery' | 'finishDiscovery' | 'skipLabel' };
 
 export function readSave(raw: string | null): Save {
   // Parse failures must reach the storage layer. Never silently replace an
@@ -123,6 +124,14 @@ export function canPour(game: Game) {
   return game.screen === 'mash' && game.ready && game.burst.length === game.recipe.ids.length;
 }
 
+export function showingDiscovery(game: Game) {
+  return game.screen === 'label' && (game.discovery === 'show' || game.discovery === 'serve');
+}
+
+function toTaste({ discovery, ...rest }: Extract<Game, { screen: 'label' }>): Game {
+  return { ...rest, screen: 'taste' };
+}
+
 export function play(state: Game, action: Action): Game {
   const { selected, save, face, hint } = state;
   const counter = { selected, save, face, hint };
@@ -174,20 +183,33 @@ export function play(state: Game, action: Action): Game {
       return {
         save: { ...save, jars, textures, recent }, selected: [], face,
         screen: 'label', recipe, fresh: true, traitsActive: false,
+        discovery: count === 1 ? 'pending' : undefined,
       };
     }
     case 'edit':
       return state.screen === 'taste' ? { ...state, screen: 'label', fresh: false } : state;
-    case 'label': {
+    // The jar is already saved. Only the presentation is transient. A child
+    // who starts decorating during the star gets the flight on the way to Toast.
+    case 'showDiscovery':
+      return state.screen === 'label' && state.discovery === 'pending'
+        ? { ...state, discovery: 'show' } : state;
+    case 'finishDiscovery':
       if (state.screen !== 'label') return state;
+      if (state.discovery === 'show') return { ...state, discovery: undefined };
+      return state.discovery === 'serve' ? toTaste(state) : state;
+    case 'skipLabel':
+    case 'label': {
+      if (state.screen !== 'label' || showingDiscovery(state)) return state;
+      const next: Game = state.discovery === 'pending' ? { ...state, discovery: 'serve' } : toTaste(state);
+      if (action.type !== 'label') return next;
       const label = cleanLabel(action.label);
       const key = state.recipe.key;
       const old = save.labels?.[key] ?? { name: '', sticker: 0 };
-      if (old.name === label.name && old.sticker === label.sticker) return { ...state, screen: 'taste' };
+      if (old.name === label.name && old.sticker === label.sticker) return next;
       const labels = { ...save.labels };
       if (label.name || label.sticker) labels[key] = label;
       else delete labels[key];
-      return { ...state, screen: 'taste', save: { ...save, labels: Object.keys(labels).length ? labels : undefined } };
+      return { ...next, save: { ...save, labels: Object.keys(labels).length ? labels : undefined } };
     }
     case 'shelf': {
       if (state.screen !== 'pick' && state.screen !== 'taste') return state;
@@ -231,7 +253,10 @@ export function play(state: Game, action: Action): Game {
     }
     case 'back':
       if (state.screen === 'mash' && state.pouring) return { ...state, pouring: false };
-      if (state.screen === 'label') return { ...state, screen: 'taste' };
+      if (state.screen === 'label') {
+        if (showingDiscovery(state)) return play(state, { type: 'finishDiscovery' });
+        return toTaste(state);
+      }
       if (state.screen === 'shelf') return { ...counter, ...state.previous };
       return { ...counter, screen: 'pick' };
   }

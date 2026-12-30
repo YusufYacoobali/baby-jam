@@ -217,6 +217,23 @@ def play(page, origin, snapshots, tilt=False):
     assert count('reward') == (0 if calm else 1)
     photo('09-congrats')
     assert collection() == {'04': 1}, 'The jar should already be saved'
+    discovery = 'Pink Lemonade added to My jams. 1 of 41.'
+    # Let the star finish on tilt, or decorate early on the touch-only path.
+    # Both must show the flight exactly once and return to the correct screen.
+    if tilt:
+        step(25, 100)
+        see(discovery)
+        step(5, 100)
+        assert count('shelf') == 0
+        photo('09-flight')
+        step(6, 100)
+        assert count('shelf') == (0 if calm else 1)
+        photo('09-fill')
+        step(5, 100)
+        photo('09-won')
+        step(11, 100)
+        assert not page.get_by_label(discovery, exact=True).count()
+        assert collection() == {'04': 1}
     press(point('Rainbow sticker'))
     assert not page.get_by_label('Congrats! Pink Lemonade. New jam!', exact=True).count()
     assert page.locator('canvas').count() == 0
@@ -228,6 +245,17 @@ def play(page, origin, snapshots, tilt=False):
     advance(500)
     photo('10-rainbow')
     press(point('Taste jam'))
+    if not tilt:
+        see(discovery)
+        step(5, 100)
+        photo('10-custom-flight')
+        assert count('shelf') == 0
+        step(10, 100)
+        photo('10-custom-arrival')
+        step(12, 100)
+    assert count('shelf') == (0 if calm else 1)
+    assert not page.get_by_label(discovery, exact=True).count()
+    print('PASS  First discovery lands once and respects motion preferences')
     advance(1000)
     stage = see('Feed Toast Pink Lemonade')
     assert collection() == {'04': 1} and count('lid') == 1
@@ -291,6 +319,8 @@ def play(page, origin, snapshots, tilt=False):
     press(point('Bunny sticker'))
     press(point('Taste jam'))
     advance(500)
+    assert not page.get_by_label(discovery, exact=True).count()
+    assert count('shelf') == (0 if calm else 1)
     assert collection() == {'04': 1}
     assert page.evaluate("JSON.parse(localStorage.getItem('baby-jam.v1')).labels['04'].sticker") == 4
     press(point('Mix Pink Lemonade again'))
