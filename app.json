@@ -18,7 +18,8 @@
     "android": {
       "package": "com.yacoobali.babyjam",
       "adaptiveIcon": {
-        "backgroundColor": "#91EADA",
+        "backgroundColor": "#FFDE08",
+        "backgroundImage": "./assets/adaptive-background.png",
         "foregroundImage": "./assets/berry.png"
       },
       "blockedPermissions": [
@@ -30,7 +31,7 @@
     },
     "plugins": [
       ["expo-splash-screen", {
-        "backgroundColor": "#91EADA",
+        "backgroundColor": "#FFDE08",
         "image": "./assets/berry.png",
         "imageWidth": 204
       }],

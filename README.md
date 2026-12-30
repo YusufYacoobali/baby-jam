@@ -34,6 +34,8 @@ Expo generates `ios/` and `android/` on demand. For a previously installed devel
 
 The app ID is `com.yacoobali.babyjam` on both platforms. The optional profiles in [eas.json](eas.json) cover development, internal preview and production.
 
+The [Berry Burst artwork](store/) includes the app icons and store screenshots. If you already have a generated native project, run `npx expo prebuild --no-install` before rebuilding to refresh the launcher and splash resources. Expo Go keeps its own home-screen icon.
+
 ## Things to try
 
 - **Choose fruit.** Tap or drag up to three into the bowl. Tap a fruit's empty shelf spot to put it back. The sparkling jar gives a picture clue for a new combination.

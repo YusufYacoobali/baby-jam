@@ -2,12 +2,13 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useFonts } from 'expo-font';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect, useReducer, useState } from 'react';
-import { AppState, Image, StyleSheet, View } from 'react-native';
+import { AppState } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { initialWindowMetrics, SafeAreaProvider } from 'react-native-safe-area-context';
 import { initialGame, play, readSave, saveKey, type Save } from './src/game/game';
 import { createShelfWriter } from './src/game/persistence';
 import { Kitchen } from './src/ui/Kitchen';
+import { LaunchScreen } from './src/ui/LaunchScreen';
 
 void SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -54,16 +55,8 @@ export default function App() {
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: '#91eada' }}>
       <SafeAreaProvider initialMetrics={initialWindowMetrics}>
-        {ready ? <Session initial={initial} /> : (
-          <View style={s.loading}>
-            <Image source={require('./assets/berry.png')} style={{ width: 204, height: 204 }} />
-          </View>
-        )}
+        {ready ? <Session initial={initial} /> : <LaunchScreen />}
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );
 }
-
-const s = StyleSheet.create({
-  loading: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-});
