@@ -37,7 +37,7 @@ type Serving = { recipe: Recipe; fresh: boolean; traitsActive: boolean };
 type Counter = { screen: 'pick' } | ({ screen: 'taste' } & Serving);
 type Phase =
   | Counter
-  | ({ screen: 'label'; discovery?: 'pending' | 'show' | 'serve' } & Serving)
+  | ({ screen: 'label'; discovery?: 'pending' | 'show' | 'serve' | 'crown' | 'crownServe' } & Serving)
   | { screen: 'shelf'; previous: Counter }
   | { screen: 'mash'; recipe: Recipe; initialId?: number; burst: number[]; texture: Texture; ready: boolean; pouring: boolean };
 
@@ -54,7 +54,7 @@ export type Action =
   | { type: 'label'; label: JarLabel }
   | { type: 'hint'; key?: string }
   | { type: 'sound' | 'ready' | 'pour' | 'silky' | 'collect' | 'shelf' | 'back' | 'bite' | 'remix' | 'edit'
-      | 'showDiscovery' | 'finishDiscovery' | 'skipLabel' };
+      | 'showDiscovery' | 'startCoronation' | 'finishDiscovery' | 'skipLabel' };
 
 export function readSave(raw: string | null): Save {
   // Parse failures must reach the storage layer. Never silently replace an
@@ -118,8 +118,19 @@ export function canPour(game: Game) {
   return game.screen === 'mash' && game.ready && game.burst.length === game.recipe.ids.length;
 }
 
+export function showingCoronation(game: Game) {
+  return game.screen === 'label' && (game.discovery === 'crown' || game.discovery === 'crownServe');
+}
+
 export function showingDiscovery(game: Game) {
-  return game.screen === 'label' && (game.discovery === 'show' || game.discovery === 'serve');
+  return game.screen === 'label' && (game.discovery === 'show' || game.discovery === 'serve' || showingCoronation(game));
+}
+
+// Only the flight of the final *missing* recipe can hand its crown to Toast.
+// A completed save, a replay or an edit must never start the ceremony.
+export function earnsCrown(game: Game) {
+  return game.screen === 'label' && (game.discovery === 'show' || game.discovery === 'serve')
+    && game.fresh && game.save.recent.length === recipes.length && game.save.jars[game.recipe.key] === 1;
 }
 
 function toTaste({ discovery, ...rest }: Extract<Game, { screen: 'label' }>): Game {
@@ -187,10 +198,13 @@ export function play(state: Game, action: Action): Game {
     case 'showDiscovery':
       return state.screen === 'label' && state.discovery === 'pending'
         ? { ...state, discovery: 'show' } : state;
+    case 'startCoronation':
+      if (state.screen !== 'label' || !earnsCrown(state)) return state;
+      return { ...state, discovery: state.discovery === 'serve' ? 'crownServe' : 'crown' };
     case 'finishDiscovery':
       if (state.screen !== 'label') return state;
-      if (state.discovery === 'show') return { ...state, discovery: undefined };
-      return state.discovery === 'serve' ? toTaste(state) : state;
+      if (state.discovery === 'show' || state.discovery === 'crown') return { ...state, discovery: undefined };
+      return state.discovery === 'serve' || state.discovery === 'crownServe' ? toTaste(state) : state;
     case 'skipLabel':
     case 'label': {
       if (state.screen !== 'label' || showingDiscovery(state)) return state;

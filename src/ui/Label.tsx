@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import Animated, { interpolate, useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, type SharedValue } from 'react-native-reanimated';
-import { cleanLabel, nameLimit, showingDiscovery, stickers, type Game } from '../game/game';
+import { cleanLabel, nameLimit, showingCoronation, showingDiscovery, stickers, type Game } from '../game/game';
 import { pourLayout } from '../game/pour';
 import { ink, Jar, paper, Sprite } from './Art';
 import { Discovery } from './Discovery';
@@ -34,8 +34,18 @@ export function Label({ game, layout: { w }, feedback, dispatch, height, reveal 
   const celebration = useJamCelebration(game, feedback, reveal, discover);
   const flight = useSharedValue(0);
   const flying = showingDiscovery(game);
-  const serving = game.discovery === 'serve';
+  const crowning = showingCoronation(game);
+  const serving = game.discovery === 'serve' || game.discovery === 'crownServe';
+  const [shelved, setShelved] = useState(false);
+  // Once the sunburst covers the cabinet, retire it and its Skia surface.
+  // The outro reveals the jar at its labelling or serving position.
+  useEffect(() => {
+    if (!crowning) return;
+    const covered = setTimeout(() => setShelved(true), 580);
+    return () => clearTimeout(covered);
+  }, [crowning]);
   const controls = useAnimatedStyle(() => {
+    if (crowning && shelved) return { opacity: serving ? 0 : 1, transform: [{ translateY: 0 }] };
     if (!flying || reduced) return { opacity: flying ? 0 : 1, transform: [{ translateY: 0 }] };
     const t = flight.value;
     const times = [0, 99, flightRest + 182, flightEnd];
@@ -45,7 +55,7 @@ export function Label({ game, layout: { w }, feedback, dispatch, height, reveal 
     };
   });
   const onCounter = useAnimatedStyle(() => ({
-    opacity: !flying ? 1 : reduced ? 0 : discoveryLayers(flight.value).returnJar,
+    opacity: !flying || shelved ? 1 : reduced ? 0 : discoveryLayers(flight.value).returnJar,
   }));
   const t = useSharedValue(fresh && !reduced ? 0 : 1);
   const rubber = useSharedValue(0);
@@ -147,7 +157,7 @@ export function Label({ game, layout: { w }, feedback, dispatch, height, reveal 
           </Arrival>
         </Animated.View>
       </View>
-      {flying && (
+      {flying && !shelved && (
         <Discovery game={game} width={w} height={height} clock={flight} feedback={feedback} dispatch={dispatch} />
       )}
       {editing && (

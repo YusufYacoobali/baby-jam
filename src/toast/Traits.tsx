@@ -1,31 +1,68 @@
-import { Circle, Group, Oval, RoundedRect } from '@shopify/react-native-skia';
+import { Circle, Group, Oval } from '@shopify/react-native-skia';
+import type { ReactNode } from 'react';
 import { useDerivedValue } from 'react-native-reanimated';
-import { cream, ink, Shape, Spark, Stroke } from './ink';
+import { art, cream, ink, Shape, Stroke } from './ink';
 import type { ToastMotion } from './motion';
 import type { Side } from './stage';
 
 type PartProps = { motion: ToastMotion; side: Side };
 
-export function Crown({ motion: { pose, wobble }, color }: { motion: ToastMotion; color?: string }) {
-  const transform = useDerivedValue(() => [
-    { translateX: 47 }, { translateY: -104 - Math.abs(wobble.value) * 9 },
-    { rotate: 0.24 + pose.value.sway * 0.06 + wobble.value * 0.45 },
-    { scale: 0.95 },
-  ]);
+// Coronation and the playable crown share one drawing. Coordinates are in
+// hundredths of its width, measured from the seat on Toast's crust.
+const band = 'M-39 -9Q0 -16 39 -9L37 -2Q0 3 -37 -2Z';
+export function GoldCrown({ color = '#ff4f72', reflection }: { color?: string; reflection?: ReactNode }) {
   return (
-    <Group transform={transform}>
-      <Shape d="M-38 -5 L-45 -34 L-21 -23 L0 -45 L21 -23 L45 -34 L38 -5Z" fill="#ffdc33" width={5.6} />
+    <>
+      <Shape d="M-35 -6L-42 -38L-23 -26Q-20 -23 -17 -28L0 -53L17 -28Q20 -23 23 -26L42 -38L35 -6Z"
+        fill="#ffcf22" width={5.4} />
+      <Shape d="M-38 -32L-21 -21L-23 -9L-35 -13Z M19 -22L39 -32L34 -12L21 -11Z" fill="#ff9c19" />
+      <Shape d="M-13 -27L0 -48L13 -27L0 -19Z" fill="#fff278" />
+      <Shape d="M-19 -19L-3 -43L-8 -23L-14 -17Z M26 -20L36 -27L31 -16L25 -15Z" fill="#fffbd0" />
+      <Stroke d="M-35 -21L-34 -17 M5 -37L10 -29" color="#fff9b6" width={3.4} />
       {[-42, 0, 42].map(x => (
-        <Group key={x} transform={[{ translateX: x }, { translateY: x === 0 ? -42 : -32 }]}>
-          <Circle r={6} cx={0} cy={0} color="#fff68d" />
-          <Circle r={6} cx={0} cy={0} style="stroke" strokeWidth={4} color={ink} />
+        <Group key={x} transform={[{ translateX: x }, { translateY: x === 0 ? -53 : -38 }]}>
+          <Circle r={6.1} cx={0} cy={0} color="#ff9a16" />
+          <Circle r={5} cx={-0.7} cy={-1} color="#fff16a" />
+          <Circle r={6.1} cx={0} cy={0} style="stroke" strokeWidth={4.3} color={ink} />
+          <Circle r={1.9} cx={-1.5} cy={-2} color={cream} />
         </Group>
       ))}
-      <RoundedRect x={-47} y={-14} width={94} height={27} r={9} color={color ?? '#ff536f'} />
-      <Stroke d="M-35 -10 V9 M-22 -10 V9 M-9 -10 V9 M9 -10 V9 M22 -10 V9 M35 -10 V9 M-43 -1 H43"
-        color="#ffecd280" width={6} />
-      <RoundedRect x={-47} y={-14} width={94} height={27} r={9} style="stroke" strokeWidth={5.5} color={ink} />
-      <Spark color="#fff29a" />
+      <Shape d="M-39 -12Q0 -19 39 -12Q43 -10 41 -4L40 1Q40 5 35 5Q0 10 -35 5Q-40 5 -40 1L-41 -4Q-43 -10 -39 -12Z"
+        fill="#ff9826" width={5} />
+      <Shape d={band} fill="#ffeb54" />
+      {reflection && <Group clip={art(band)}>{reflection}</Group>}
+      <Stroke d="M-35 -7L-29 -8 M18 -9L23 -8" color={cream} width={3.4} />
+      {[-25, 25].map(x => (
+        <Group key={x}>
+          <Circle cx={x} cy={-4} r={4.6} color={ink} />
+          <Circle cx={x} cy={-4} r={2.9} color={color} />
+          <Circle cx={x - 0.85} cy={-5} r={1.15} color={cream} />
+        </Group>
+      ))}
+      <Shape d="M-12 -17L-5 -24Q0 -28 5 -24L12 -17Q16 -11 12 -5L5 2Q0 6 -5 2L-12 -5Q-16 -11 -12 -17Z"
+        fill="#ffd33a" width={4.3} />
+      <Shape d="M-9 -14L-3 -20Q0 -23 3 -20L9 -14Q11 -11 9 -8L3 -2Q0 1 -3 -2L-9 -8Q-11 -11 -9 -14Z"
+        fill="#d51950" width={2.2} color="#8d2630" />
+      <Shape d="M-9 -12L0 -21L9 -12L2 -8L0 -2Z" fill="#ff5976" />
+      <Shape d="M-9 -12L0 -21L-1 -12Z" fill="#ffb1b1" />
+      <Stroke d="M-5 -13L-2 -16" width={3.3} color={cream} />
+    </>
+  );
+}
+
+export function Crown({ motion: { pose, wobble }, color }: { motion: ToastMotion; color?: string }) {
+  const transform = useDerivedValue(() => {
+    const { jump, sway } = pose.value;
+    const rock = wobble.value * (1 - 0.83 * jump);
+    return [
+      { translateX: 42 }, { translateY: -101 - Math.abs(rock) * 7 },
+      { rotate: 0.19 + sway * 0.06 + rock * 0.38 },
+      { scale: 0.94 - jump * 0.08 },
+    ];
+  });
+  return (
+    <Group transform={transform}>
+      <GoldCrown color={color} />
     </Group>
   );
 }

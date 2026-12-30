@@ -17,6 +17,8 @@ const clips = {
   pour: require('../../assets/audio/pour.wav'),
   reward: require('../../assets/audio/reward.wav'),
   shelf: require('../../assets/audio/shelf.wav'),
+  charge: require('../../assets/audio/charge.wav'),
+  crown: require('../../assets/audio/crown.wav'),
   crunch: require('../../assets/audio/crunch.wav'),
   slurp: require('../../assets/audio/slurp.wav'),
 };
@@ -25,6 +27,7 @@ type Clip = keyof typeof clips;
 type Cue = Clip | 'squeeze' | 'swirl' | 'heartbeat' | 'bubble' | 'shuffle' | 'snap'
   | 'windup' | 'celebrate' | 'cheer' | 'settle' | 'silenceReward'
   | 'shelfLift' | 'shelfHit' | 'shelfTick' | 'shelfCalm' | 'shelfCancel'
+  | 'crownLift' | 'crownCharge' | 'crownDive' | 'crownHit' | 'crownShine' | 'crownCalm' | 'crownCancel'
   | 'return' | 'bonk' | 'empty' | 'full' | 'land' | 'start' | 'mute' | 'unmute' | 'cancel';
 export type Feedback = (kind: Cue, id?: number) => void;
 
@@ -79,8 +82,10 @@ function prepare(bank: Bank, name: Clip): Voice {
 // Each Android player owns an ExoPlayer and a MediaSession. Warm at most one
 // per frame and only for the part of the kitchen the player is approaching.
 function createWarmer(voices: Bank, allowed: () => boolean) {
-  const order: Clip[] = ['pick', 'lift', 'pop2', 'boing', 'squish', 'pop', 'burst', 'splat', 'crunch',
+  const kitchen: Clip[] = ['pick', 'lift', 'pop2', 'boing', 'squish', 'pop', 'burst', 'splat', 'crunch',
     'pour', 'lid', 'jar', 'slurp', 'reward', 'shelf'];
+  const finale: Clip[] = ['charge', 'crown'];
+  const order = [...kitchen, ...finale];
   let next = 0;
   let end = 4;
   let frame: number | undefined;
@@ -94,8 +99,18 @@ function createWarmer(voices: Bank, allowed: () => boolean) {
   return {
     start(kind?: Cue) {
       if (kind === 'pick') end = Math.max(end, 9);
-      if (kind === 'start') end = order.length;
+      if (kind === 'start') end = kitchen.length;
+      if (kind === 'crownLift') end = order.length;
       if (frame === undefined && next < end && allowed()) frame = requestAnimationFrame(warm);
+    },
+    // Only a first completion needs these two players, for a few seconds.
+    finishCrown() {
+      end = Math.min(end, kitchen.length);
+      next = Math.min(next, end);
+      for (const name of finale) {
+        voices.get(name)?.player.release();
+        voices.delete(name);
+      }
     },
     stop() {
       if (frame !== undefined) cancelAnimationFrame(frame);
@@ -115,54 +130,50 @@ function hush(bank: Bank, owner?: Clip) {
   }
 }
 
-function androidPulse(kind: 'lid' | 'burst') {
-  // Confirm and Gesture_End require Android 11. Use platform clicks on
-  // older phones so the interaction still follows system haptic settings.
-  const { Confirm, Gesture_End, Context_Click, Clock_Tick } = Haptics.AndroidHaptics;
-  return Number(Platform.Version) >= 30
-    ? (kind === 'lid' ? Confirm : Gesture_End)
-    : (kind === 'lid' ? Context_Click : Clock_Tick);
+function impact(style: Haptics.ImpactFeedbackStyle, android: Haptics.AndroidHaptics) {
+  return Platform.OS === 'android'
+    ? Haptics.performAndroidHapticsAsync(android)
+    : Haptics.impactAsync(style);
 }
 
+// Each beat comes directly from its animation clock. No timers can buzz
+// after a skip. Android uses the system's view haptics and user settings.
 function pulse(kind: Cue, id: number) {
   if (Platform.OS === 'web') return;
-  if (kind === 'shelfLift') {
-    const { Gesture_Start, Clock_Tick } = Haptics.AndroidHaptics;
-    const effect = Platform.OS === 'android'
-      ? Haptics.performAndroidHapticsAsync(Number(Platform.Version) >= 30 ? Gesture_Start : Clock_Tick)
-      : Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Soft);
-    void effect.catch(() => {});
-  } else if (kind === 'shelfHit') {
-    const effect = Platform.OS === 'android'
-      ? Haptics.performAndroidHapticsAsync(Haptics.AndroidHaptics.Long_Press)
-      : Haptics.impactAsync(id === 2 ? Haptics.ImpactFeedbackStyle.Heavy : Haptics.ImpactFeedbackStyle.Rigid);
-    void effect.catch(() => {});
-  } else if (kind === 'windup' || kind === 'shelfTick' || kind === 'shelfCalm') {
-    const effect = Platform.OS === 'android'
-      ? Haptics.performAndroidHapticsAsync(Haptics.AndroidHaptics.Clock_Tick)
-      : Haptics.selectionAsync();
-    void effect.catch(() => {});
-  } else if (kind === 'celebrate') {
-    const effect = Platform.OS === 'android'
-      ? Haptics.performAndroidHapticsAsync(Haptics.AndroidHaptics.Long_Press)
-      : Haptics.impactAsync(id ? Haptics.ImpactFeedbackStyle.Heavy : Haptics.ImpactFeedbackStyle.Medium);
-    void effect.catch(() => {});
-  } else if (kind === 'cheer' || (kind === 'settle' && id)) {
-    const effect = Platform.OS === 'android'
-      ? Haptics.performAndroidHapticsAsync(androidPulse('lid'))
-      : kind === 'settle' && id === 2 ? Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
-        : Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    void effect.catch(() => {});
-  } else if (kind === 'lid' || kind === 'burst') {
-    const effect = Platform.OS === 'android'
-      ? Haptics.performAndroidHapticsAsync(androidPulse(kind))
-      : Haptics.impactAsync(kind === 'lid' ? Haptics.ImpactFeedbackStyle.Rigid : Haptics.ImpactFeedbackStyle.Soft);
-    void effect.catch(() => {});
-  } else if (kind === 'pick' || kind === 'return' || kind === 'shuffle') {
-    const effect = Platform.OS === 'android'
-      ? Haptics.performAndroidHapticsAsync(Haptics.AndroidHaptics.Clock_Tick)
-      : Haptics.selectionAsync();
-    void effect.catch(() => {});
+  const { Confirm, Gesture_Start, Gesture_End, Context_Click, Clock_Tick, Long_Press } = Haptics.AndroidHaptics;
+  const { Soft, Light, Medium, Heavy, Rigid } = Haptics.ImpactFeedbackStyle;
+  // Confirm and both gesture signals require Android 11.
+  const gestures = Number(Platform.Version) >= 30;
+  const confirm = gestures ? Confirm : Context_Click;
+  const release = gestures ? Gesture_End : Clock_Tick;
+  switch (kind) {
+    case 'crownLift': return impact(Medium, gestures ? Gesture_Start : Context_Click);
+    case 'crownCharge': return impact(Light, Clock_Tick);
+    case 'crownDive': return impact(Soft, release);
+    case 'crownHit': return impact(Heavy, Long_Press);
+    case 'shelfLift': return impact(Soft, gestures ? Gesture_Start : Clock_Tick);
+    case 'shelfHit': return impact(id === 2 ? Heavy : Rigid, Long_Press);
+    case 'celebrate': return impact(id ? Heavy : Medium, Long_Press);
+    case 'cheer': return impact(Light, confirm);
+    case 'crownShine':
+    case 'settle':
+      if (kind === 'settle' && !id) return;
+      if (kind === 'settle' && id !== 2) return impact(Light, confirm);
+      return Platform.OS === 'android'
+        ? Haptics.performAndroidHapticsAsync(confirm)
+        : Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    case 'lid': return impact(Rigid, confirm);
+    case 'burst': return impact(Soft, release);
+    case 'windup':
+    case 'shelfTick':
+    case 'shelfCalm':
+    case 'crownCalm':
+    case 'pick':
+    case 'return':
+    case 'shuffle':
+      return Platform.OS === 'android'
+        ? Haptics.performAndroidHapticsAsync(Clock_Tick)
+        : Haptics.selectionAsync();
   }
 }
 
@@ -230,6 +241,11 @@ export function useFeedback(enabled: boolean): Feedback {
   }, [enabled]);
 
   return useCallback((kind: Cue, id = 0) => {
+    if (kind === 'crownCancel') {
+      hush(bank.current, 'crown');
+      warmer.current?.finishCrown();
+      return;
+    }
     if (kind === 'silenceReward' || kind === 'shelfCancel') {
       hush(bank.current, kind === 'silenceReward' ? 'reward' : 'shelf');
       return;
@@ -239,7 +255,7 @@ export function useFeedback(enabled: boolean): Feedback {
       return;
     }
     if (!active.current) return;
-    pulse(kind, id);
+    void pulse(kind, id)?.catch(() => {});
     if (kind === 'mute') {
       sound.current = false;
       warmer.current?.stop();
@@ -251,7 +267,7 @@ export function useFeedback(enabled: boolean): Feedback {
     if (!sound.current) return;
     if (Platform.OS === 'web' && navigator.userActivation?.hasBeenActive === false) return;
     room.current?.start();
-    if (kind === 'pick' || kind === 'start') warmer.current?.start(kind);
+    if (kind === 'pick' || kind === 'start' || kind === 'crownLift') warmer.current?.start(kind);
     const play = (name: Clip, pitch = 1, volume = 0.62, owner = name) => {
       // On Android isLoaded is false once a clip ends. A seek is still valid.
       const voice = prepare(bank.current, name);
@@ -298,6 +314,17 @@ export function useFeedback(enabled: boolean): Feedback {
       case 'shelfHit': return play('shelf', id === 2 ? 0.92 : 1, id === 2 ? 0.78 : 0.7);
       case 'shelfTick': return play('pick', id === 2 ? 1.65 : 1.44, 0.44, 'shelf');
       case 'shelfCalm': return play('pick', 1.18, 0.32, 'shelf');
+      case 'crownLift':
+        play('pop', 0.87, 0.57, 'crown');
+        return play('boing', 1.16, 0.31, 'crown');
+      case 'crownCharge': return play('charge', 1, 0.58, 'crown');
+      case 'crownDive': return play('lift', 1.32, 0.33, 'crown');
+      case 'crownHit':
+        // Cut a late sweep short if a dropped frame compressed the dive.
+        hush(bank.current, 'crown');
+        return play('crown', 1, 0.82);
+      case 'crownShine': return play('jar', 1.17, 0.86, 'crown');
+      case 'crownCalm': return play('jar', 1.21, 0.7, 'crown');
       case 'lid':
         hush(bank.current, 'pour');
         return play('lid', 1, 0.86);

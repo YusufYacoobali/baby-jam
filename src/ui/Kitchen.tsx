@@ -3,13 +3,16 @@ import { useEffect, useState, type Dispatch } from 'react';
 import { BackHandler, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { showingDiscovery, type Action, type Game } from '../game/game';
+import { earnsCrown, showingCoronation, showingDiscovery, type Action, type Game } from '../game/game';
 import { pourLayout } from '../game/pour';
 import { useFeedback } from '../game/useFeedback';
 import { StartPad, type MashEntry } from '../mash/StartPad';
 import { PourScene } from '../pour/PourScene';
 import { released } from '../stand/motion';
 import { ink, paper } from './Art';
+import { Coronation } from './Coronation';
+import { coronationLayout } from './coronationMotion';
+import { pantryHeading } from './pantryLayout';
 import { Label } from './Label';
 import { Pantry } from './Pantry';
 import { MashStation } from './Pour';
@@ -51,8 +54,10 @@ export function Kitchen({ game, dispatch, offline }: Props) {
   const pouring = screen === 'mash' && game.pouring;
   const rack = standLayout(w, layout.stand);
   const collecting = showingDiscovery(game);
+  const crowning = showingCoronation(game);
+  const finale = earnsCrown(game);
   const counter = screen === 'mash' ? (game.pouring ? y + pourLayout(w, room).counter : layout.header * 1.52)
-    : screen === 'label' && !collecting ? y + labelLayout(w, room).counter
+    : screen === 'label' && (!collecting || crowning) ? y + labelLayout(w, room).counter
     : screen === 'taste' ? y + tastingLayout(w, room).table
     : y + rack.bowl.rimY + w * 0.023;
   const props = { game, dispatch, feedback, layout };
@@ -68,11 +73,11 @@ export function Kitchen({ game, dispatch, offline }: Props) {
   useEffect(() => {
     if (screen === 'pick') return;
     const handler = BackHandler.addEventListener('hardwareBackPress', () => {
-      dispatch({ type: screen === 'label' && !collecting ? 'skipLabel' : 'back' });
+      dispatch({ type: finale ? 'startCoronation' : screen === 'label' && !collecting ? 'skipLabel' : 'back' });
       return true;
     });
     return () => handler.remove();
-  }, [screen, dispatch, collecting]);
+  }, [screen, dispatch, collecting, finale]);
 
   return (
     <View style={s.page}>
@@ -86,7 +91,8 @@ export function Kitchen({ game, dispatch, offline }: Props) {
         <PourScene recipe={game.recipe} texture={game.texture} width={w} height={room} header={insets.top + y}
           sound={game.save.sound} feedback={feedback} onCollect={() => dispatch({ type: 'collect' })} />
       </View>}
-      <Animated.View pointerEvents="box-none"
+      <Animated.View pointerEvents={crowning ? 'none' : 'box-none'} aria-hidden={crowning}
+        importantForAccessibility={crowning ? 'no-hide-descendants' : 'auto'}
         style={[{ position: 'absolute', width: w, height: usable, top: insets.top, left }, recoil]}>
         <Header {...props} />
         {game.selected.length > 0 && (screen === 'pick' || (screen === 'mash' && !pouring && !!entry)) && (
@@ -102,6 +108,10 @@ export function Kitchen({ game, dispatch, offline }: Props) {
           </View>
         )}
       </Animated.View>
+      {crowning && game.screen === 'label' && (
+        <Coronation game={game} dispatch={dispatch} feedback={feedback}
+          path={coronationLayout(width, height, left, insets.top, usable, w, y, pantryHeading(w, room))} />
+      )}
       {offline && <Text numberOfLines={1} style={[s.warning, { bottom: insets.bottom }]}
         accessibilityLiveRegion="polite">Can’t save on this device right now</Text>}
     </View>

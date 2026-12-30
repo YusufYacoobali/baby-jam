@@ -5,6 +5,7 @@ import { findRecipe, nextMystery, recipes, type Recipe, type Save } from '../gam
 import { Fruit, ink, Jar, paper, Sprite } from './Art';
 import { Arrival, Glint, Shadow, Toy } from './Motion';
 import { flightImpact } from './flightMotion';
+import { crownCounter } from './coronationMotion';
 import { fittedName } from './layout';
 import type { ScreenProps } from './Rack';
 import { check, mysteryJar, shelfBack, valance } from './pantryArt';
@@ -153,12 +154,16 @@ function Jolt({ clock, cell, col, distance = 0, children }: {
   return <Animated.View style={jolt}>{children}</Animated.View>;
 }
 
-type TallyProps = { width: number; heading: number; earned: number; total: number };
-function Tally({ width, heading, earned, total }: TallyProps) {
+type TallyProps = { width: number; heading: number; earned: number; total: number; lifted?: boolean };
+function Tally({ width, heading, earned, total, lifted }: TallyProps) {
+  const crown = earned === total;
+  const counter = crownCounter(width, heading);
   return (
-    <View style={[s.total, { paddingHorizontal: width * 0.031, height: heading * 0.64 }]}>
-      <Sprite xml={earned === total ? littleCrown : mysteryJar} width={heading * 0.47} />
-      <Text style={[s.label, { fontSize: heading * 0.314 }]} maxFontSizeMultiplier={1.1}
+    <View style={[s.total, { paddingHorizontal: width * 0.031, height: heading * 0.64 }, crown && { width: counter.width }]}>
+      <View testID={crown ? 'tally-crown' : undefined} style={{ opacity: crown && lifted ? 0 : 1 }}>
+        <Sprite xml={crown ? littleCrown : mysteryJar} width={counter.size} />
+      </View>
+      <Text style={[s.label, { fontSize: heading * 0.314 }, crown && { flex: 1 }]} maxFontSizeMultiplier={1.1}
         numberOfLines={1} adjustsFontSizeToFit>{earned} / {total}</Text>
     </View>
   );
@@ -233,9 +238,10 @@ function DiscoveryStrip({ clock, layout, children }: { clock?: Clock; layout: Pa
 
 type CabinetProps = {
   save: Save; width: number; layout: PantryLayout;
+  lifted?: boolean;
 } & ({ actions: Actions; target?: never; clock?: never } | { actions?: never; target: Recipe; clock?: Clock });
 
-function Cabinet({ save, width, layout, actions, target, clock }: CabinetProps) {
+function Cabinet({ save, width, layout, actions, target, clock, lifted }: CabinetProps) {
   const { cabinet, edge, border, inner, cell, rowH, heading, available, trim, offset, col } = layout;
   const earned = save.recent.length;
   const total = recipes.length;
@@ -244,7 +250,7 @@ function Cabinet({ save, width, layout, actions, target, clock }: CabinetProps) 
     actions?.feedback('lift');
     actions?.dispatch({ type: 'hint', key });
   };
-  const count = { width, heading, earned, total };
+  const count = { width, heading, earned, total, lifted };
   const tally = clock ? <DiscoveryCount clock={clock} {...count} /> : <Tally {...count} />;
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const interactive = !!actions;
@@ -345,14 +351,14 @@ export function Pantry(props: ScreenProps & { height: number }) {
   );
 }
 
-export function DiscoveryShelf({ save, width, height, clock, recipe, layout }: {
-  save: Save; width: number; height: number; clock: Clock; recipe: Recipe; layout: PantryLayout;
+export function DiscoveryShelf({ save, width, height, clock, recipe, layout, lifted }: {
+  save: Save; width: number; height: number; clock: Clock; recipe: Recipe; layout: PantryLayout; lifted: boolean;
 }) {
   const reduced = useReducedMotion();
   return (
     <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
       aria-hidden style={[s.center, { width, height }]}>
-      <Cabinet save={save} width={width} layout={layout} target={recipe} clock={reduced ? undefined : clock} />
+      <Cabinet save={save} width={width} layout={layout} target={recipe} clock={reduced ? undefined : clock} lifted={lifted} />
     </View>
   );
 }

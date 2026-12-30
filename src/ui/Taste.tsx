@@ -90,7 +90,7 @@ export function Taste({ game, layout, feedback, dispatch, height, mode, onMode }
           jarStart={fresh ? { x: w / 2, y: centerY - top, size: jar } : undefined}
           label={label} mode={mode} modePress={modePress}
           initialFace={face} traitsActive={game.traitsActive} crowned={crowned}
-          newCrown={crowned && fresh && save.jars[recipe.key] === 1} onEffect={feedback}
+          onEffect={feedback}
           onShuffle={next => dispatch({ type: 'shuffle', key: next.key })}
           onBite={() => dispatch({ type: 'bite' })} />
       </View>

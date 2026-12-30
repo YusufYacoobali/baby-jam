@@ -21,6 +21,10 @@ npm start
 
 `npm start` selects Expo Go explicitly. The equivalent Expo command is `npx expo start --go`. Plain `npx expo start` can target the development client because this project also supports local installs. If the Expo Go version on a phone doesn't support SDK 58, use a local build below.
 
+### Preview the final crown
+
+Run `npm run preview:crown` in place of `npm start` and open the Expo Go QR code. The preview starts as Pixie Punch completes the collection. Reload to watch it again. It runs entirely in memory and leaves your real collection untouched. Stop Metro and run `npm start` to resume your game.
+
 ## Install locally
 
 Run the command for the phone connected to your computer.
@@ -46,7 +50,10 @@ The [Berry Burst artwork](store/) includes the app icons and store screenshots. 
 - **Follow a new jar.** After the star, My jams scrolls to your recipe’s numbered spot. Your jar dives into the question mark, the colour rises and the count jumps. Tap the shelf to skip ahead. If you start decorating during the star, your jar takes its name and sticker along when you tap Taste. Repeat flavours skip the flight.
 - **Make a label.** Tap a picture, add a short name, or go straight to Taste. Use the pencil by the name on Toast’s table to change it later. Choosing the fruit picture and clearing the name restores the original label.
 - **Feed Toast.** Drag the spoon to Toast or tap for a bite. The bread takes on the jam’s colour. Try the three picture buttons above Toast in any order. Tap the spoon again for a fresh helping. Tap the name below to mix again, or choose a new fruit.
-- **Visit the pantry.** Tap the shelf at the top right. Each of the 41 recipes has a permanent spot. Single fruits fill spots 1–6, pairs 7–21 and trios 22–41. Tap a silhouette to see its fruit clue, then make the jam to reveal its name and colour. Tap a finished jar to taste it again. Each flavour keeps its count, latest texture and shared label. At 41 flavours, tap the crown to shuffle Toast’s jam colour.
+- **Visit the pantry.** Tap the shelf at the top right. Each of the 41 recipes has a permanent spot. Single fruits fill spots 1–6, pairs 7–21 and trios 22–41. Tap a silhouette to see its fruit clue, then make the jam to reveal its name and colour. Tap a finished jar to taste it again. Each flavour keeps its count, latest texture and shared label.
+- **Crown Toast.** Finish the last missing flavour to send the crown flying from the 41/41 counter onto Toast’s head. All six fruits join the party. Tap anywhere to skip ahead. Toast keeps the crown, and tapping it shuffles Toast’s jam colour.
+
+![The last jar lands, Toast follows the flying crown, then celebrates with all six fruits](docs/coronation.jpg)
 
 | Button | What happens after a bite |
 | --- | --- |

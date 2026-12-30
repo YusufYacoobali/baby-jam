@@ -2,7 +2,7 @@ import { Image } from 'expo-image';
 import { useEffect, type Dispatch } from 'react';
 import { AccessibilityInfo, Platform, StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
-import { findRecipe, fruits, recipes, showingDiscovery, type Action, type Game } from '../game/game';
+import { earnsCrown, findRecipe, fruits, recipes, showingDiscovery, type Action, type Game } from '../game/game';
 import type { Feedback } from '../game/useFeedback';
 import type { StandDrag } from '../stand/motion';
 import { canStartMash } from '../stand/tap';
@@ -49,7 +49,7 @@ export function Header({ game, dispatch, feedback, layout }: ScreenProps) {
   const flying = showingDiscovery(game);
   const goBack = () => {
     feedback('return');
-    dispatch({ type: game.screen === 'label' && !flying ? 'skipLabel' : 'back' });
+    dispatch({ type: earnsCrown(game) ? 'startCoronation' : game.screen === 'label' && !flying ? 'skipLabel' : 'back' });
   };
   const backLabel = flying ? 'Skip collection animation'
     : game.screen === 'shelf' && game.previous.screen === 'taste' ? 'Back to Toast'

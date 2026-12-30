@@ -12,6 +12,11 @@ import { LaunchScreen } from './src/ui/LaunchScreen';
 
 void SplashScreen.preventAutoHideAsync().catch(() => {});
 
+// Metro drops this require from release bundles, even with the flag set.
+const CrownPreview = __DEV__ && process.env.EXPO_PUBLIC_CROWN_PREVIEW === '1'
+  ? (require('./src/dev/CrownPreview') as typeof import('./src/dev/CrownPreview')).default
+  : null;
+
 function Session({ initial }: { initial: Save | null }) {
   const [game, dispatch] = useReducer(play, initial, save => initialGame(save ?? readSave(null)));
   const [offline, setOffline] = useState(initial === null);
@@ -41,9 +46,10 @@ export default function App() {
     Nunito: require('./assets/Nunito-Bold.ttf'),
     Fredoka: require('./assets/Fredoka-Bold.ttf'),
   });
-  const [initial, setInitial] = useState<Save | null>();
+  const [initial, setInitial] = useState<Save | null | undefined>(CrownPreview ? null : undefined);
 
   useEffect(() => {
+    if (CrownPreview) return;
     AsyncStorage.getItem(saveKey).then(readSave).then(setInitial).catch(() => setInitial(null));
   }, []);
 
@@ -55,7 +61,7 @@ export default function App() {
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: '#91eada' }}>
       <SafeAreaProvider initialMetrics={initialWindowMetrics}>
-        {ready ? <Session initial={initial} /> : <LaunchScreen />}
+        {!ready ? <LaunchScreen /> : CrownPreview ? <CrownPreview /> : <Session initial={initial} />}
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );

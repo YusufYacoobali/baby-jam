@@ -30,6 +30,16 @@ python3 scripts/smoke_audio.py
 
 Pass `--snapshots <directory>` to save screenshots or `--build <directory>` for a different static export. Keep captures outside the source tree. A controlled clock tests timing logic and cannot measure phone frame rate.
 
+## Preview the coronation in Expo Go
+
+Run `npm run preview:crown` in a development checkout. Scan the QR code and let the star and jar flight finish. The preview opens directly on the final discovery using an isolated, in-memory collection. Reload to test another path. Stop the preview and use `npm start` to return to the device’s usual collection.
+
+1. Check that Pixie Punch lands at 41 before the crown lifts from the counter. Watch Toast look up, squash at contact and jump twice with the crown still seated. The ribbon must show 41 / 41. Feel for a firm hit at contact and a lighter finish.
+2. Tap a sticker during the star and save a name. Tap Taste. Check the decorated jar flies once, the crown lands, and the game continues to Toast with that same label.
+3. Skip the shelf by tapping it. Tap the celebration or press Android Back to finish early. Try leaving the app during the flight and during the coronation. Check for late audio or vibration.
+4. Repeat with the speaker muted and with system Reduce Motion enabled. Muting keeps haptics. Reduce Motion shows a still crowned Toast with one soft pulse in place of the five beats.
+5. Reach Toast, tap the crown, edit the label and reopen My jams. Check the full count and that the coronation only appears once per completion. In a normal session the crown persists across relaunches.
+
 ## On each phone
 
 Use an installed release build on an iPhone and an older Android phone. Note the model, OS, app commit, display size, motion and sound settings. Check the notch, camera cutout, home indicator and bottom gesture area. Repeat once with taps only and once with system Reduce Motion or Remove Animations enabled before launch.

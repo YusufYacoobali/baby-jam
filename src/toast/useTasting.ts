@@ -23,7 +23,6 @@ export type TastingProps = {
   /** Also cue the spoon when the selected tool is pressed a second time. */
   modePress?: number;
   label?: JarLabel;
-  newCrown?: boolean;
   /** Position of the just-sealed glass, in local stage points. */
   jarStart?: Point & { size: number };
   initialFace?: Recipe;
@@ -47,12 +46,12 @@ function invite(hint: SharedValue<number>, still: boolean) {
   ), -1));
 }
 
-export function useTasting({ width, height, recipe, texture, crowned, mode = 0, modePress = 0, newCrown, jarStart,
+export function useTasting({ width, height, recipe, texture, crowned, mode = 0, modePress = 0, jarStart,
   initialFace, traitsActive, onEffect, onBite, onShuffle }: TastingProps) {
   const [face, setFace] = useState(traitsActive ? initialFace : undefined);
   const resume = useRef(traitsActive);
   const { scale, x: left, y: top } = fitStage(width, height);
-  const motion = useToastMotion(texture === 'chunky');
+  const motion = useToastMotion(texture === 'chunky', false, crowned);
   const { still, look, reach, bite, bloom, wobble, side, lick, pose, beat, streak, confetti,
     dabs, stains, touch, rubbing, tickle } = motion;
   const position = useSharedValue<Point>(still ? stage.spoon : spoonStart);
@@ -81,13 +80,6 @@ export function useTasting({ width, height, recipe, texture, crowned, mode = 0, 
     }
     return () => { mounted.current = false; };
   }, [position, look, hint, still, fresh]);
-
-  useLayoutEffect(() => {
-    if (!newCrown || still) return;
-    wobble.value = withDelay(440, withSequence(
-      withTiming(-0.92, { duration: 160 }), withSpring(0, elastic),
-    ));
-  }, [newCrown, still, wobble]);
 
   function sound(kind: ToastEffect, fruit?: number) {
     if (mounted.current) onEffect?.(kind, fruit);

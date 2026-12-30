@@ -102,6 +102,14 @@ def play(page, full, snapshots):
         press('Resume pouring')
         expect(control('Taste jam')).to_be_visible(timeout=45000)
         press('Taste jam')
+        if key not in jars and len(jars) == len(expected) - 1:
+            crown = page.get_by_test_id('coronation')
+            expect(crown).to_have_accessible_name('All 41 jams discovered! Toast earned the crown.')
+            expect(crown).to_be_visible()
+            if snapshots:
+                expect(page.get_by_test_id('jam-champ')).to_have_css('opacity', '1')
+                photograph('jam-champ')
+            expect(crown).to_have_count(0)
         expect(page.get_by_text(name, exact=True)).to_be_visible()
         press('Feed Toast ' + name)
         jars[key] = jars.get(key, 0) + 1

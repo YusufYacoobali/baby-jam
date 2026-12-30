@@ -7,7 +7,7 @@ import { allSmears, type Point } from './stage';
 
 export type ToastMotion = ReturnType<typeof useToastMotion>;
 
-export function useToastMotion(chunky = true, watchBowl = false) {
+export function useToastMotion(chunky = true, watchBowl = false, crowned = false) {
   const still = useReducedMotion();
   const clock = useSharedValue(0);
   const look = useSharedValue({ x: 0, y: 0 });
@@ -57,10 +57,13 @@ export function useToastMotion(chunky = true, watchBowl = false) {
     const squash = k < 0.13 ? Math.sin(k / 0.13 * Math.PI)
       : k > 0.81 ? Math.sin((k - 0.81) / 0.19 * Math.PI) : 0;
     const lean = side.value * bounce;
+    // If a dance tap overlaps a bite, transfer the remaining upward motion
+    // into the dance. Summing both peaks would cut off the crown.
+    const rise = crowned ? hop * (1 - bounce) : hop;
     return {
       chew, jump: Math.max(hop, bounce), breathe, sway, blink, lick: tongue, lean,
-      lift: hop * 22 - reach.value * 5 + bounce * (23 + 3 * streak.value),
-      stretch: 1 + breathe * 0.012 + hop * 0.054 - land * 0.063 - chew * 0.087
+      lift: rise * 22 - reach.value * 5 + bounce * (23 + 3 * streak.value),
+      stretch: 1 + breathe * 0.012 + rise * 0.054 - land * 0.063 - chew * 0.087
         + 0.04 * bounce - 0.115 * squash - tickle.value * 0.031,
       tilt: 0.032 + sway * 0.024 + gaze.value.x * 0.065 - hop * 0.098 - chew * 0.046
         - tongue * 0.044 + lean * (0.12 + streak.value * 0.018),

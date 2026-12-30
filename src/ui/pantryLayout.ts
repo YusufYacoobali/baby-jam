@@ -4,6 +4,10 @@
 export const shelfLock = 690;
 const columns = 3;
 
+export function pantryHeading(w: number, height: number) {
+  return Math.min(w * 0.23, height * 0.15);
+}
+
 export function pantryLayout(w: number, height: number, index: number, total: number, previousIndex = 0) {
   const cabinet = w * 0.957;
   const edge = cabinet * 0.041;
@@ -13,7 +17,7 @@ export function pantryLayout(w: number, height: number, index: number, total: nu
   const plankH = cell * 0.17;
   const rowH = cell * 1.21 + plankH;
   const tileH = cell * 1.12;
-  const heading = Math.min(w * 0.23, height * 0.15);
+  const heading = pantryHeading(w, height);
   const available = height - heading - w * 0.06;
   const trim = inner * 0.08;
   const jarSize = cell * 0.86;
