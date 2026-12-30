@@ -7,6 +7,7 @@ import type { Action, Game } from '../game/game';
 import { pourLayout } from '../game/pour';
 import { useFeedback } from '../game/useFeedback';
 import { StartPad, type MashEntry } from '../mash/StartPad';
+import { PourScene } from '../pour/PourScene';
 import { released } from '../stand/motion';
 import { ink, paper } from './Art';
 import { Label } from './Label';
@@ -29,6 +30,8 @@ export function Kitchen({ game, dispatch, offline }: Props) {
   const { screen } = game;
   const { w, y } = layout;
   const room = usable - y;
+  const left = insets.left + (width - insets.left - insets.right - w) / 2;
+  const pouring = screen === 'mash' && game.pouring;
   const rack = standLayout(w, layout.stand);
   const counter = screen === 'mash' ? (game.pouring ? y + pourLayout(w, room).counter : layout.header * 1.52)
     : screen === 'label' ? y + labelLayout(w, room).counter
@@ -57,16 +60,20 @@ export function Kitchen({ game, dispatch, offline }: Props) {
     <View style={s.page}>
       <StatusBar style="dark" />
       <Room width={width} height={height} unit={w} counter={insets.top + counter} />
-      <View style={{
-        position: 'absolute', width: w, height: usable, top: insets.top,
-        left: insets.left + (width - insets.left - insets.right - w) / 2,
-      }}>
+      {/* Draw the bowl from the physical top edge. Only controls and the
+          playable area need to stay below a camera cutout. */}
+      {pouring && <View style={{ position: 'absolute', left, top: 0, width: w, height: usable + insets.top }}>
+        <PourScene recipe={game.recipe} texture={game.texture} width={w} height={room} header={insets.top + y}
+          sound={game.save.sound} feedback={feedback} onCollect={() => dispatch({ type: 'collect' })} />
+      </View>}
+      <View pointerEvents="box-none" style={{ position: 'absolute', width: w, height: usable, top: insets.top, left }}>
         <Header {...props} />
-        {game.selected.length > 0 && (screen === 'pick' || (screen === 'mash' && !!entry)) && (
+        {game.selected.length > 0 && (screen === 'pick' || (screen === 'mash' && !pouring && !!entry)) && (
           <StartPad bowl={rack.bowl} top={y} selected={game.selected} drag={drag} covered={screen !== 'pick'} onStart={start} />
         )}
         {game.screen === 'pick' ? <Rack {...props} drag={drag} onStart={start} /> : (
-          <View collapsable={false} style={{ position: 'absolute', zIndex: 3, top: y, width: w, height: room }}>
+          <View collapsable={false} pointerEvents={pouring ? 'none' : 'auto'}
+            style={{ position: 'absolute', zIndex: 3, top: y, width: w, height: room }}>
             {game.screen === 'mash' && <MashStation {...props} game={game} height={room} entry={entry} />}
             {game.screen === 'label' && <Label {...props} game={game} height={room} />}
             {game.screen === 'taste' && <Taste {...props} game={game} height={room} mode={mode} onMode={setMode} />}

@@ -50,7 +50,8 @@ export type Action =
   | { type: 'start'; id?: number }
   | { type: 'taste' | 'shuffle'; key: string }
   | { type: 'label'; label: JarLabel }
-  | { type: 'sound' | 'ready' | 'pour' | 'silky' | 'collect' | 'shelf' | 'hint' | 'back' | 'bite' | 'remix' | 'edit' };
+  | { type: 'hint'; key?: string }
+  | { type: 'sound' | 'ready' | 'pour' | 'silky' | 'collect' | 'shelf' | 'back' | 'bite' | 'remix' | 'edit' };
 
 export function readSave(raw: string | null): Save {
   // Parse failures must reach the storage layer. Never silently replace an
@@ -100,6 +101,14 @@ export function nextMystery(save: Save) {
   const size = save.recent.length % 3 + 1;
   return recipes.find(r => !save.jars[r.key] && r.ids.length === size)
     ?? recipes.find(r => !save.jars[r.key]);
+}
+
+// The next suggested clue always belongs to the first silhouette after the
+// player's jars. Every other missing combination has its own slot too.
+export function pantrySlots(save: Save) {
+  const earned = save.recent.map(key => findRecipe(key)!);
+  const first = nextMystery(save);
+  return first ? [...earned, first, ...recipes.filter(r => r !== first && !save.jars[r.key])] : earned;
 }
 
 function variation(recipe: Recipe, save: Save) {
@@ -214,8 +223,10 @@ export function play(state: Game, action: Action): Game {
     }
     case 'hint': {
       if (state.screen !== 'shelf' && state.screen !== 'pick') return state;
-      const clue = nextMystery(save);
-      if (!clue) return state;
+      if (action.key !== undefined && state.screen !== 'shelf') return state;
+      const clue = action.key !== undefined ? findRecipe(action.key)
+        : state.screen === 'pick' && hint ? hint : nextMystery(save);
+      if (!clue || save.jars[clue.key]) return state;
       return { ...counter, screen: 'pick', hint: clue, selected: selected.filter(id => clue.ids.includes(id)) };
     }
     case 'back':

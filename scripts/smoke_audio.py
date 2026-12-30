@@ -198,6 +198,7 @@ def exercise(page, origin, drag, inspect):
         finally:
             page.mouse.up()
         key('Pour jam')
+        key('Resume pouring')
 
     page.goto(origin)
     first_touch(page, drag)

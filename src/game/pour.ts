@@ -16,13 +16,22 @@ export const lidDelay = 760;
 export const celebrateDuration = 600;
 export const tapLimit = 250;
 
+// Gravity in screen axes, m/s². A new sequence number is required even if a
+// phone has been held perfectly still. Never persist raw motion samples.
+export type Gravity = { x: number; y: number; z: number; sequence: number };
+
 export function newPour() {
   'worklet';
   return {
-    time: 0, elapsed: 0, active: true, running: true, closed: false, saved: false,
+    time: 0, elapsed: 0, active: true, running: false, closed: false, saved: false,
     down: false, started: 0, wasRunning: false, jarTap: false,
     x: 100, y: 0, aim: 0, sway: 0, velocity: 0,
-    plop: -2000, rippleX: 100, rippleY: 0, flow: 0, change: 0,
+    flow: 0, change: 0, strength: 1,
+    previousStart: -1000, flowStarted: -1000, flowStopped: -1000,
+    // A manual pause only re-arms motion after returning to the resting pose.
+    tilting: false, blocked: false, neutralFor: 0, tippedFor: 0,
+    sequence: 0, lastReading: -1, baseX: 0, baseY: 0, baseZ: 0,
+    gx: 0, gy: 0, gz: 0,
   };
 }
 
@@ -32,7 +41,18 @@ export function setFlow(state: PourState, running: boolean) {
   'worklet';
   if (state.running === running || state.elapsed >= pourDuration || !state.active) return false;
   state.running = running;
+  if (running) {
+    state.previousStart = state.flowStarted;
+    state.flowStarted = state.time;
+  } else {
+    state.flowStopped = state.time;
+  }
   state.change = state.time;
+  state.tilting = false;
+  state.strength = 1;
+  state.blocked = !running;
+  state.tippedFor = 0;
+  state.neutralFor = 0;
   return true;
 }
 
@@ -43,6 +63,8 @@ export function focusPour(state: PourState, active: boolean) {
   if (!active) {
     state.down = false;
     state.aim = 0;
+    state.lastReading = -1;
+    state.blocked = false;
   }
   return paused;
 }
@@ -55,9 +77,8 @@ export function touchPour(state: PourState, x: number, y: number) {
   state.started = state.time;
   state.wasRunning = state.running;
   state.jarTap = y >= 22 && y <= 199 && Math.abs(x - 100) <= 89;
-  state.x = state.rippleX = x;
-  state.y = state.rippleY = y;
-  state.plop = state.time;
+  state.x = x;
+  state.y = y;
   state.aim = Math.min(1, Math.max(-1, (x - 100) / 68));
   // A very short tap may begin and end between two animation frames.
   // Keep its push even after the finger lifts.
@@ -72,7 +93,7 @@ export function movePour(state: PourState, x: number, y: number) {
   state.aim = Math.min(1, Math.max(-1, (x - 100) / 68));
 }
 
-// A quick tap on the stream makes a splash. A tap on the jar toggles motion.
+// A quick tap on the stream steers it. A tap on the jar toggles motion.
 // Holding works from either state, with a lift always leaving the level intact.
 export function liftPour(state: PourState, cancelled: boolean) {
   'worklet';
@@ -85,18 +106,75 @@ export function liftPour(state: PourState, cancelled: boolean) {
   return false;
 }
 
+// Compare unit gravity vectors instead of Euler angles. The same small tip
+// works flat on a table, held upright or at any comfortable angle between.
+function steer(state: PourState, dt: number, sample: Gravity) {
+  'worklet';
+  const { x, y, z, sequence } = sample;
+  if (sequence !== state.sequence) {
+    state.sequence = sequence;
+    const length = Math.hypot(x, y, z);
+    if (length > 7.2 && length < 12.4) {
+      if (state.lastReading < 0) {
+        state.baseX = state.gx = x / length;
+        state.baseY = state.gy = y / length;
+        state.baseZ = state.gz = z / length;
+        state.blocked = false;
+      } else {
+        const a = 1 - Math.exp(-(state.time - state.lastReading) / 62);
+        state.gx += (x / length - state.gx) * a;
+        state.gy += (y / length - state.gy) * a;
+        state.gz += (z / length - state.gz) * a;
+      }
+      state.lastReading = state.time;
+    }
+  }
+  if (state.lastReading < 0) return;
+  if (state.time - state.lastReading > 650) {
+    if (state.tilting && !state.down) setFlow(state, false);
+    state.tilting = false;
+    state.strength = 1;
+    if (!state.down) state.aim = 0;
+    state.lastReading = -1;
+    state.tippedFor = 0;
+    return;
+  }
+  if (state.down) {
+    state.strength = 1;
+    return;
+  }
+  const dx = state.gx - state.baseX;
+  const tip = Math.hypot(dx, state.gy - state.baseY, state.gz - state.baseZ);
+  // Chord lengths of 0.15 and 0.085 are about 8.6° and 4.9°. A short
+  // neutral grace period lets a child rock through centre without stutter.
+  state.neutralFor = tip < 0.085 ? state.neutralFor + dt : 0;
+  if (state.neutralFor > 185) {
+    if (state.tilting) setFlow(state, false);
+    state.blocked = false;
+  }
+  state.tippedFor = tip > 0.15 && !state.blocked ? state.tippedFor + dt : 0;
+  if (!state.running && state.tippedFor >= 45) {
+    state.tilting = setFlow(state, true);
+  }
+  // A tapped jar stays open. The player can still steer it by tilting.
+  state.aim = state.running ? Math.sign(dx) * Math.min(1, Math.max(0, (Math.abs(dx) - 0.035) / 0.29)) : 0;
+  if (state.tilting) state.strength = Math.min(1, 0.38 + 2.25 * tip);
+}
+
 // Progress, falling cloth and celebration are one clock. Crossing a threshold
 // emits its cue once, even if rendering stalls for several frames.
-export function advancePour(state: PourState, delta: number) {
+export function advancePour(state: PourState, delta: number, sample?: Gravity) {
   'worklet';
   if (!state.active || state.saved || delta <= 0) return;
   state.time += delta;
+  if (sample && state.elapsed < pourDuration) steer(state, Math.min(50, delta), sample);
   if (state.running) {
-    state.elapsed += delta;
+    state.elapsed += delta * (0.62 + 0.38 * state.strength);
     if (state.elapsed >= pourDuration) {
       state.running = state.down = false;
       state.aim = 0;
       state.change = state.time - (state.elapsed - pourDuration);
+      state.flowStopped = state.change;
     }
   } else if (state.elapsed >= pourDuration) {
     state.elapsed += delta;
@@ -106,7 +184,8 @@ export function advancePour(state: PourState, delta: number) {
   state.velocity += (state.aim - state.sway) * step * 129;
   state.velocity *= Math.exp(-step * 12);
   state.sway += state.velocity * step;
-  state.flow = Math.min(1, Math.max(0, state.flow + (state.running ? delta / 310 : -delta / 285)));
+  const target = state.running ? state.strength : 0;
+  state.flow += Math.min(delta / 285, Math.max(-delta / 250, target - state.flow));
   if (!state.closed && state.elapsed >= pourDuration + lidDelay) {
     state.closed = true;
     return 'lid';

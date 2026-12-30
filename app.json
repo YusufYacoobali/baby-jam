@@ -13,7 +13,10 @@
     },
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.yacoobali.babyjam"
+      "bundleIdentifier": "com.yacoobali.babyjam",
+      "infoPlist": {
+        "NSMotionUsageDescription": "Tilt your device to pour and steer the jam. Motion is used only while pouring."
+      }
     },
     "android": {
       "package": "com.yacoobali.babyjam",
@@ -23,6 +26,7 @@
         "foregroundImage": "./assets/berry.png"
       },
       "blockedPermissions": [
+        "android.permission.ACTIVITY_RECOGNITION",
         "android.permission.RECORD_AUDIO",
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.WRITE_EXTERNAL_STORAGE",

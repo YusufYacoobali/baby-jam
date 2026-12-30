@@ -17,12 +17,14 @@ python3 -m pip install playwright
 python3 -m playwright install chromium
 npm run bundle:web
 python3 scripts/smoke_touch.py
+python3 scripts/smoke_touch.py --tilt
 python3 scripts/smoke_touch.py --compact
 python3 scripts/smoke_kitchen.py --full
 python3 scripts/smoke_audio.py
 ```
 
 - **Touch** uses browser touch input and a controlled clock. It tests a second finger during a drag, a hold through the zoom, a lemon rub, swirling, 30 seconds of active mashing, pausing a 20-second pour, naming and stamping a jar, feeding, painting, cleaning, bouncing, returning from the pantry and editing a label. `--compact` uses 320 × 548 and reduced motion.
+- **Tilt** uses synthetic device orientation events in Chromium. It checks the bowl reaches the first row of pixels above a 59-point safe area, the controls remain below it, rocking through centre keeps a continuous stream, and returning to the resting pose pauses before tipping forward. Physical sensor response still needs a phone.
 - **Kitchen** uses the public controls, including keyboard activation. It makes chunky and silky Pink Lemonade, checks the grape hint, then makes Disco Punch. `--full` adds the remaining 39 flavours, checks the oldest jars, reloads and shuffles the crown. It takes at least 36 minutes in real time.
 - **Audio** observes browser media playback, tests mute, the room loop, backgrounding and interruptions, simulates failed storage reads and writes, and checks a replay leaves the jar count unchanged.
 
@@ -38,10 +40,12 @@ Use an installed release build on an iPhone and an older Android phone. Note the
 | Pick and return | Drag slowly, reverse near a neighbour, drop at the rim, then tap the empty spot. A fourth fruit cannot replace another. Touching the bowl with a second finger during a drag doesn't start a mash. |
 | First press | Hold a fruit through the zoom for about 0.4 seconds. It bursts with one soft haptic on supported phones. A quick lift leaves a smaller dent. |
 | Swirl | Rub or tap each fruit. Wait briefly with hands off and check the golden ring pauses. Continue mashing for 30 seconds. Pour chunky jam or stir away the last pieces and pop bubbles. The last mash stroke can't start pouring. |
-| Sticky pour | Check the bowl edge and glass fill the stage. Drag the stream sideways. Lift after a hold and watch it snap. Tap the glass to resume. The lid clicks once after 20 seconds of flow. Repeat with another texture. |
+| Tilt | Check the bowl continues behind the camera cutout and the back and sound buttons stay clear. Hold still, then tilt the phone about 15–20° to either side. Rock through centre. The ribbon follows both ways without bubbles. Return to the starting pose to pause. Tip forward to resume. |
+| Touch | Leave the phone flat. Tap the jar to pour, drag the stream sideways, then lift after a hold. Tap to resume. The lid clicks once after about 20 seconds of flow. Try a manual pause while tilted. The jar should wait for another tap or a return to centre followed by a fresh tilt. |
+| Reward | Make a new jam and repeat it. The Congrats sticker shows a discovery and then jar #2. Check that naming or tasting right away dismisses the sticker. The final discovery has a crown. Opening the editor later leaves the jar visible. |
 | Label | Go straight to Taste on one batch. On the next choose a rainbow, enter a name and dismiss the keyboard. Check the jar, the shelf and a relaunch. Edit with the pencil and confirm the count stays put. |
 | Feed | Drag the handle to Toast, then try a tap. Crunch and slurp match the texture. Check the tint, brush strokes, all three sticky spots and the quick-tap bounce in the [activity table](../README.md#things-to-try). |
-| Pantry | One Pink Lemonade tile should show ×2 and the newest texture. Taste again and check counts. Return to Toast from the pantry and play with the face. The sparkling jar reveals a missing combination. |
+| Pantry | The empty shelf has 41 anonymous silhouettes. Tap a question mark for a fruit clue. Making Pink Lemonade twice leaves 40 mysteries and a single ×2 jar with the latest label and texture. Taste again and check counts. Return to Toast from the pantry and play with the face. |
 | Audio and saves | Mute mid-pour. Switch apps, return, finish, close and reopen in airplane mode. Counts, labels, textures and mute persist. Unmute. Backgrounding should stop sound and returning should leave a single quiet room loop. |
 | Accessibility | With VoiceOver or TalkBack, follow a mystery recipe, activate the bowl repeatedly, pour, feed, try each activity and return from the pantry. Verify the announcement names the remaining fruit. |
 | Frame pacing | Use Xcode Instruments or Android Studio's system trace while rubbing the three-fruit bowl, pouring and scrolling a full shelf. Aim for 60 fps on 60 Hz screens. Repeat several batches and look for growing memory use or audio stutter. |

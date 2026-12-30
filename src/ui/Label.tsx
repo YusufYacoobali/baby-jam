@@ -4,6 +4,7 @@ import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSprin
 import { cleanLabel, nameLimit, stickers, type Game } from '../game/game';
 import { pourLayout } from '../game/pour';
 import { ink, Jar, paper, Sprite } from './Art';
+import { JamCelebration, useJamCelebration } from './JamCelebration';
 import { Arrival, Glint, Shadow, Toy } from './Motion';
 import type { ScreenProps } from './Rack';
 import { fittedName, labelLayout } from './layout';
@@ -24,6 +25,7 @@ export function Label({ game, layout: { w }, feedback, dispatch, height }: Props
   const travel = from.centerY - centerY;
   const grow = from.jar / jar;
   const reduced = useReducedMotion();
+  const celebration = useJamCelebration(game, feedback);
   const t = useSharedValue(fresh && !reduced ? 0 : 1);
   const rubber = useSharedValue(0);
   useEffect(() => {
@@ -38,6 +40,7 @@ export function Label({ game, layout: { w }, feedback, dispatch, height }: Props
     ],
   }));
   const stamp = (index: number) => {
+    celebration.dismiss();
     setSticker(index);
     feedback('pick', index);
     if (!reduced) {
@@ -45,7 +48,7 @@ export function Label({ game, layout: { w }, feedback, dispatch, height }: Props
       rubber.value = withSpring(0, { damping: 9, stiffness: 350 });
     }
   };
-  const edit = () => { feedback('lift'); setEditing(true); };
+  const edit = () => { celebration.dismiss(); feedback('lift'); setEditing(true); };
   const done = () => { setName(label.name); setEditing(false); stamp(sticker); };
   const seal = () => { feedback('land', sticker); dispatch({ type: 'label', label }); };
   const diameter = Math.min(w * 0.15, height * 0.103);
@@ -56,13 +59,20 @@ export function Label({ game, layout: { w }, feedback, dispatch, height }: Props
     <View style={{ width: w, height, alignItems: 'center' }}>
       <Animated.View style={[{ position: 'absolute', top: centerY - jar / 2 }, motion]}>
         <Toy accessibilityLabel="Write on jar" onPress={edit}>
-          <Shadow width={jar * 0.91} />
-          <Jar size={jar} recipe={recipe} texture={save.textures[recipe.key]} label={label} />
-          <Glint size={jar * 0.143} style={{ top: jar * 0.09, left: -jar * 0.041 }} />
-          <Glint color="#fffbd6" delay={220} size={jar * 0.092} style={{ top: jar * 0.23, left: -jar * 0.07 }} />
-          <Glint delay={535} size={jar * 0.135} style={{ top: jar * 0.64, right: -jar * 0.04 }} />
+          <Animated.View style={celebration.jarMotion}>
+            <Shadow width={jar * 0.91} />
+            <Jar size={jar} recipe={recipe} texture={save.textures[recipe.key]} label={label} />
+            {!celebration.badge && <>
+              <Glint size={jar * 0.143} style={{ top: jar * 0.09, left: -jar * 0.041 }} />
+              <Glint color="#fffbd6" delay={220} size={jar * 0.092} style={{ top: jar * 0.23, left: -jar * 0.07 }} />
+              <Glint delay={535} size={jar * 0.135} style={{ top: jar * 0.64, right: -jar * 0.04 }} />
+            </>}
+          </Animated.View>
         </Toy>
       </Animated.View>
+      {celebration.badge && (
+        <JamCelebration {...celebration.badge} width={Math.min(w * 0.955, height * 0.54)} centerY={centerY} />
+      )}
       <Arrival delay={delay} style={{ position: 'absolute', top: height * 0.562 - field / 2 }}>
         <Toy accessibilityLabel="Name your jam" accessibilityHint="Add an optional name to the jar" onPress={edit}
           style={{ minHeight: 44, justifyContent: 'center' }}

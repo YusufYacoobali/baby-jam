@@ -25,13 +25,23 @@ export const shelfBack = wrap(`
   <path d="M30 240H97M416 238H523" stroke="#fff4c2" stroke-width="6" opacity=".7"/>
 `, '0 0 600 280', 'preserveAspectRatio="none"');
 
-export const trail = wrap(`
-  <path d="M97 71Q80 34 63 51C48 66 77 86 81 56Q86 20 17 31" stroke="#944823" stroke-width="7" stroke-dasharray="6 13" fill="none"/>
-  <path d="M30 16L10 32L32 45" stroke="${ink}" stroke-width="8" fill="none"/>
-`, '0 0 100 100');
-export const littlePlus = wrap(`
-  <path d="M50 19V81M19 50H81" stroke="${ink}" stroke-width="24"/>
-`, '0 0 100 100');
+// One shared silhouette for every undiscovered recipe. Draw the question mark
+// as a chunky curved stroke so it also reads in the tiny stand icon.
+const question = 'M70 104C71 74 127 73 129 100C131 124 100 119 100 137';
+export const mysteryJar = wrap(`
+  <path d="M24 32Q24 13 43 13H157Q176 13 176 32L187 57Q184 66 171 67Q184 77 184 96V163Q184 191 156 192H45Q16 191 16 163V96Q16 77 29 67Q16 66 13 57Z"
+    fill="#74566a" stroke="${ink}" stroke-width="7"/>
+  <path d="M20 146Q21 175 47 175H152Q178 175 180 146V163Q180 188 155 188H45Q20 188 20 163Z" fill="#57394d"/>
+  <path d="M28 62Q41 54 51 60Q64 67 76 60Q88 53 100 60Q112 67 124 60Q136 53 149 60Q161 67 172 62"
+    stroke="#57394d" stroke-width="9" fill="none"/>
+  <path d="M35 31Q36 23 49 23H94M109 23H113M30 112V100Q30 85 40 81" stroke="#9f8294" stroke-width="7" fill="none"/>
+  <g transform="rotate(-8 100 126)">
+    <path d="${question}" stroke="${ink}" stroke-width="25" fill="none" transform="translate(0 4)"/>
+    <circle cx="100" cy="166" r="13.5" fill="${ink}"/>
+    <path d="${question}" stroke="#fff3c8" stroke-width="21" fill="none"/>
+    <circle cx="100" cy="162" r="11.5" fill="#fff3c8"/>
+  </g>
+`);
 
 export const check = wrap(`
   <circle cx="50" cy="50" r="43" fill="#9dde5b" stroke="${ink}" stroke-width="9"/>

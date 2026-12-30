@@ -1,9 +1,9 @@
 import { Skia, type SkPath } from '@shopify/react-native-skia';
 import { ink } from '../../prototype/art.js';
-import { begin, brush, dot, finish, oval, trace } from '../mash/paint';
+import { begin, brush, finish, oval, trace } from '../mash/paint';
 
 // The jar is built in three layers. Its inner profile masks the liquid while
-// the front thread and highlights stay in front of every splash and bubble.
+// the front thread and highlights stay over the flowing ribbon.
 function buildGlass() {
   const d = begin(220, -10);
   const path = (svg: string) => Skia.Path.MakeFromSVGString(svg)!;
@@ -45,7 +45,7 @@ function buildGlass() {
   accent('M48 55L57 56M69 57H71M132 56L142 55', '#ffffff', 4);
   accent('M38 63Q50 57 69 60', '#8ac4c0', 2.3, 0.68);
   accent('M31 106V94Q31 79 44 76M30 119V129M34 165Q36 174 46 175', '#fffcf1', 5.7, 0.92);
-  dot(front, 54, 72, 3, '#fffefa');
+  accent('M51 73L59 71', '#fffefa', 4);
   accent('M167 85Q172 91 171 103M171 120V154M169 162L167 165', '#fffcf1', 4, 0.72);
   accent('M40 184Q47 187 73 187M82 187H86M141 186H151', '#fffefa', 3, 0.86);
   return { back, front: finish(front), inside };

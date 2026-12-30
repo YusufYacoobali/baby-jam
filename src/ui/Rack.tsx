@@ -10,6 +10,7 @@ import { Toast } from '../toast/Toast';
 import { Back, Jar, Speaker, Sprite } from './Art';
 import { Glint, Shadow, Toy } from './Motion';
 import { Formula } from './Pantry';
+import { mysteryJar } from './pantryArt';
 import { Stand } from './Stand';
 import { spoonArt, tinyShelf } from './props';
 import type { KitchenLayout } from './layout';
@@ -25,7 +26,7 @@ export function Header({ game, dispatch, feedback, layout }: ScreenProps) {
   const { w, header, icon, top } = layout;
   const { screen, save } = game;
   const hasShelf = screen === 'pick' || screen === 'taste';
-  const last = findRecipe(save.recent[0]) ?? recipes[0];
+  const last = findRecipe(save.recent[0]);
   const count = save.recent.length;
   const shelfWidth = w * 0.205;
   const jar = Math.min(shelfWidth * 0.79, header * 0.76);
@@ -77,7 +78,8 @@ export function Header({ game, dispatch, feedback, layout }: ScreenProps) {
       {hasShelf ? (
         <Toy accessibilityLabel={`My jams, ${count} of ${recipes.length}`} style={{ width: shelfWidth }}
           onPress={() => { feedback('lift'); dispatch({ type: 'shelf' }); }} contentStyle={{ alignItems: 'center' }}>
-          <Jar size={jar} recipe={last} texture={save.textures[last.key]} label={save.labels?.[last.key]} />
+          {last ? <Jar size={jar} recipe={last} texture={save.textures[last.key]} label={save.labels?.[last.key]} />
+            : <Sprite xml={mysteryJar} width={jar} />}
           <View style={{ marginTop: -jar * 0.052 }}>
             <Sprite xml={tinyShelf} width={shelfWidth} height={shelfWidth * 0.22} />
           </View>
@@ -146,8 +148,9 @@ export function Rack({ game, dispatch, layout, feedback, drag, onStart }: Screen
         style={{ position: 'absolute', left: w * 0.034, top: end - jar - foot * 0.07 }}
         contentStyle={{ alignItems: 'center' }} onPress={offer}>
         <Shadow width={jar * 0.9} />
-        <Jar size={jar} recipe={hint ? undefined : last} texture={last && save.textures[last.key]} mystery={!last && !hint}
-          label={!hint && last ? save.labels?.[last.key] : undefined} />
+        {!last && !hint ? <Sprite xml={mysteryJar} width={jar} /> :
+          <Jar size={jar} recipe={hint ? undefined : last} texture={last && save.textures[last.key]}
+            label={!hint && last ? save.labels?.[last.key] : undefined} />}
         {hint && (
           <View style={{ position: 'absolute', top: jar * 0.538 }}>
             <Formula recipe={hint} chosen={selected} size={jar * (hint.ids.length === 3 ? 0.205 : 0.242)} />

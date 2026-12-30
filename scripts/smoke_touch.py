@@ -21,8 +21,10 @@ class Handler(SimpleHTTPRequestHandler):
         pass
 
 
-def play(page, origin, snapshots):
+def play(page, origin, snapshots, tilt=False):
     session = page.context.new_cdp_session(page)
+    if tilt:
+        session.send('Emulation.setSafeAreaInsetsOverride', {'insets': {'top': 59, 'bottom': 34}})
     errors = []
     page.on('pageerror', lambda exc: errors.append(str(exc)))
     page.on('response', lambda r: errors.append(r.url) if r.status >= 400 else None)
@@ -122,6 +124,12 @@ def play(page, origin, snapshots):
         for _ in range(n):
             page.clock.fast_forward(ms)
 
+    def device_pose(beta, gamma, samples):
+        for _ in range(samples):
+            page.evaluate("""([beta, gamma]) => window.dispatchEvent(
+                new DeviceOrientationEvent('deviceorientation', {beta, gamma, alpha: 0}))""", [beta, gamma])
+            page.clock.fast_forward(50)
+
     # Waiting on an untouched bowl cannot make jam. Simulate a continuous
     # hold in foreground-size steps, keeping most frames for real gestures.
     step(12)
@@ -150,7 +158,37 @@ def play(page, origin, snapshots):
     see('Pop bubbles')
     photo('05-silky')
     press(point('Pour jam'))
-    step(20)
+    see('Resume pouring')
+    if tilt:
+        device_pose(38, 0, 18)
+        photo('05-tilt')
+        assert count('pour') == 0, 'Starting pose must not pour'
+        assert see('Back to bowl')['y'] >= 59
+        assert page.locator('canvas').evaluate_all("""elements => elements.some(canvas => {
+            const {y, height} = canvas.getBoundingClientRect()
+            return y === 0 && height >= innerHeight - 35 && canvas.getContext('2d')
+              .getImageData(canvas.width >> 1, 0, 1, 1).data[3] === 255
+        })"""), 'The bowl must reach the top of the display'
+        device_pose(38, -36, 24)
+        see('Pause pouring')
+        photo('06-left')
+        device_pose(38, 36, 24)
+        see('Pause pouring')
+        photo('06-right')
+        assert count('pour') == 1, 'Switching sides should not restart the sound'
+        device_pose(38, 0, 20)
+        see('Resume pouring')
+        device_pose(12, 0, 48)
+        see('Pause pouring')
+        photo('06-forward')
+        assert count('pour') == 2
+        print('PASS  Camera inset, left and right tilt, level to pause and tip forward')
+    else:
+        advance(590)
+        photo('05-tap')
+        assert count('pour') == 0, 'Pouring must wait for a tilt or touch'
+        press(point('Resume pouring', .5, .72))
+        step(20)
     stream = point('Pause pouring', .46, .18)
     touch('Start', stream)
     touch('Move', (stream[0] + 70, stream[1] + 62))
@@ -171,9 +209,12 @@ def play(page, origin, snapshots):
     step(16)
     advance(700)
     see('Taste jam')
-    photo('09-label')
+    see('Congrats! Pink Lemonade. New jam!')
+    photo('09-congrats')
     assert collection() == {'04': 1}, 'The jar should already be saved'
     press(point('Rainbow sticker'))
+    assert not page.get_by_label('Congrats! Pink Lemonade. New jam!', exact=True).count()
+    photo('09-label')
     press(point('Name your jam'))
     see('Jar name')
     page.get_by_label('Jar name', exact=True).fill('Berry Sky')
@@ -228,6 +269,7 @@ def play(page, origin, snapshots):
     press(point('My jams, 1 of 41'))
     advance(420)
     see('Taste Berry Sky, Pink Lemonade, silky, 1 jar')
+    assert page.locator('[aria-label^="Mystery jar "]').count() == 40
     photo('17-shelf')
     press(point('Back to Toast'))
     advance(540)
@@ -255,6 +297,7 @@ def main():
     cli.add_argument('--build', type=Path, default=Path('web-build'))
     cli.add_argument('--snapshots', type=Path)
     cli.add_argument('--compact', action='store_true', help='Use 320 × 548 with reduced motion')
+    cli.add_argument('--tilt', action='store_true', help='Simulate motion input and a camera inset')
     args = cli.parse_args()
     if args.snapshots:
         args.snapshots.mkdir(parents=True, exist_ok=True)
@@ -269,7 +312,7 @@ def main():
                 is_mobile=True, has_touch=True,
                 reduced_motion='reduce' if args.compact else 'no-preference',
             )
-            play(page, f'http://127.0.0.1:{server.server_port}', args.snapshots)
+            play(page, f'http://127.0.0.1:{server.server_port}', args.snapshots, args.tilt)
         finally:
             browser.close()
             server.shutdown()

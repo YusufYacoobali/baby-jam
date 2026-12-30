@@ -1,4 +1,4 @@
-import { fruitSVG, ink, star, wrap } from '../../prototype/art.js';
+import { fruitSVG, ink, wrap } from '../../prototype/art.js';
 import type { Recipe, Texture } from '../game/game';
 
 // The same 200-unit shapes are used by all the jars, including the separate
@@ -55,9 +55,9 @@ function lid(color: string) {
     line('M41 20H61M71 20H72', '#fffdf1', 5, 0.88);
 }
 
-function label(recipe?: Recipe, mystery = false) {
+function label(recipe?: Recipe) {
   const paper = outline('M35 102Q99 111 165 102V152Q99 166 35 152Z', '#fffae1', 4);
-  if (!recipe) return paper + (mystery ? stamp(star(), 100, 130, 47, 6, 100) : '');
+  if (!recipe) return paper;
   const n = recipe.ids.length;
   return paper + recipe.ids.map((id, i) => {
     const offset = i - (n - 1) / 2;
@@ -71,5 +71,5 @@ export const gleam = wrap(shine);
 export const lidArt = (color: string) => wrap(lid(color));
 export const jamArt = (recipe: Recipe, texture: Texture) => wrap(jam(recipe, texture));
 export const labelArt = (recipe?: Recipe) => wrap(label(recipe));
-export const jarArt = (recipe?: Recipe, texture: Texture = 'chunky', mystery = false, custom = false) =>
-  wrap(glass + (recipe ? jam(recipe, texture) : '') + shine + label(custom ? undefined : recipe, mystery) + lid(recipe?.color ?? '#e6b282'));
+export const jarArt = (recipe?: Recipe, texture: Texture = 'chunky', custom = false) =>
+  wrap(glass + (recipe ? jam(recipe, texture) : '') + shine + label(custom ? undefined : recipe) + lid(recipe?.color ?? '#e6b282'));

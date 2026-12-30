@@ -20,7 +20,7 @@ const clips = {
 };
 
 type Clip = keyof typeof clips;
-type Cue = Clip | 'squeeze' | 'swirl' | 'heartbeat' | 'bubble' | 'shuffle' | 'snap'
+type Cue = Clip | 'squeeze' | 'swirl' | 'heartbeat' | 'bubble' | 'shuffle' | 'snap' | 'celebrate'
   | 'return' | 'bonk' | 'empty' | 'full' | 'land' | 'start' | 'mute' | 'unmute' | 'cancel';
 export type Feedback = (kind: Cue, id?: number) => void;
 
@@ -117,9 +117,15 @@ function androidPulse(kind: 'lid' | 'burst') {
     : (kind === 'lid' ? Context_Click : Clock_Tick);
 }
 
-function pulse(kind: Cue) {
+function pulse(kind: Cue, id: number) {
   if (Platform.OS === 'web') return;
-  if (kind === 'lid' || kind === 'burst') {
+  if (kind === 'celebrate') {
+    const effect = Platform.OS === 'android'
+      ? Haptics.performAndroidHapticsAsync(androidPulse(id ? 'lid' : 'burst'))
+      : id ? Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
+        : Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    void effect.catch(() => {});
+  } else if (kind === 'lid' || kind === 'burst') {
     const effect = Platform.OS === 'android'
       ? Haptics.performAndroidHapticsAsync(androidPulse(kind))
       : Haptics.impactAsync(kind === 'lid' ? Haptics.ImpactFeedbackStyle.Rigid : Haptics.ImpactFeedbackStyle.Soft);
@@ -201,7 +207,7 @@ export function useFeedback(enabled: boolean): Feedback {
       return;
     }
     if (!active.current) return;
-    pulse(kind);
+    pulse(kind, id);
     if (kind === 'mute') {
       sound.current = false;
       warmer.current?.stop();
@@ -246,7 +252,11 @@ export function useFeedback(enabled: boolean): Feedback {
       case 'swirl': return play('squish', 0.79 + note * 0.12, 0.18);
       case 'snap':
         hush(bank.current, 'pour');
-        return play('pop', 0.86, 0.45);
+        return play('pick', 0.79, 0.25);
+      case 'celebrate':
+        play('boing', 1.18 + id * 0.09, 0.28);
+        if (id) play('jar', id === 2 ? 1.28 : 1, 0.8);
+        return;
       case 'lid':
         hush(bank.current, 'pour');
         return play('lid', 1, 0.86);

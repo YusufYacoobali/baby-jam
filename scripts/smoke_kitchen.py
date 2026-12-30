@@ -51,6 +51,7 @@ def play(page, full, snapshots):
 
     expect(control('My jams, 0 of 41')).to_be_visible(timeout=45000)
     control('My jams, 0 of 41').click()
+    expect(page.locator('[aria-label^="Mystery jar "]')).to_have_count(41)
     expect(control('Show a recipe clue')).to_be_visible()
     photograph('empty')
     press('Show a recipe clue')
@@ -97,6 +98,7 @@ def play(page, full, snapshots):
                 page.keyboard.press('Enter')
             expect(control('Pop bubbles')).to_be_visible()
         press('Pour jam')
+        press('Resume pouring')
         expect(control('Taste jam')).to_be_visible(timeout=45000)
         press('Taste jam')
         expect(page.get_by_text(name, exact=True)).to_be_visible()
@@ -109,6 +111,7 @@ def play(page, full, snapshots):
 
         if batch in (1, 2, 21, 42):
             control(f'My jams, {len(jars)} of 41').click()
+            expect(page.locator('[aria-label^="Mystery jar "]')).to_have_count(41 - len(jars))
             for k, count in jars.items():
                 label = f'Taste {names[k]}, {textures[k]}, {count} ' + ('jar' if count == 1 else 'jars')
                 expect(control(label)).to_be_attached()

@@ -7,7 +7,6 @@ import Animated, {
 import { wrap } from '../../prototype/art.js';
 import { canPour, recipes, type Game } from '../game/game';
 import type { MashEntry } from '../mash/StartPad';
-import { PourScene } from '../pour/PourScene';
 import { Toast } from '../toast/Toast';
 import { ink, Jar, Sprite } from './Art';
 import { gleam, openGlass } from './jarArt';
@@ -126,17 +125,12 @@ export function MashStation({ game, layout, height, dispatch, feedback, entry }:
           onFeedback={feedback} onBurst={id => dispatch({ type: 'burst', id })}
           onSilky={() => dispatch({ type: 'silky' })} />
       </Animated.View>
+      {/* Decode the exact next jar while the glass fills. */}
       {pouring ? (
-        <>
-          {/* Decode the exact next jar while the glass fills, so the handoff
-              never has to wait for the first sticker to rasterize. */}
-          <View pointerEvents="none" aria-hidden style={{ position: 'absolute', opacity: 0 }}>
-            <Jar size={labelLayout(w, height).jar} recipe={recipe} texture={texture}
-              label={game.save.labels?.[recipe.key] ?? { name: '', sticker: 0 }} />
-          </View>
-          <PourScene recipe={recipe} texture={texture} width={w} height={height} header={layout.y}
-            sound={game.save.sound} feedback={feedback} onCollect={() => dispatch({ type: 'collect' })} />
-        </>
+        <View pointerEvents="none" aria-hidden style={{ position: 'absolute', opacity: 0 }}>
+          <Jar size={labelLayout(w, height).jar} recipe={recipe} texture={texture}
+            label={game.save.labels?.[recipe.key] ?? { name: '', sticker: 0 }} />
+        </View>
       ) : (
         <>
           <View style={{ position: 'absolute', top: jarTop, right: -jar * 0.04 }}>

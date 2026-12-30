@@ -36,11 +36,11 @@ export function Plank({ width }: { width: number }) {
   return <Sprite xml={plank} width={width} height={width * 62 / 600} />;
 }
 
-export const Jar = memo(function Jar({ recipe, size, texture = 'chunky', mystery = false, label }: {
-  recipe?: Recipe; size: number; texture?: Texture; mystery?: boolean; label?: JarLabel;
+export const Jar = memo(function Jar({ recipe, size, texture = 'chunky', label }: {
+  recipe?: Recipe; size: number; texture?: Texture; label?: JarLabel;
 }) {
   const custom = !!(label?.sticker || label?.name);
-  const art = useMemo(() => jarArt(recipe, texture, mystery, custom), [recipe, texture, mystery, custom]);
+  const art = useMemo(() => jarArt(recipe, texture, custom), [recipe, texture, custom]);
   if (!recipe || !custom || !label) return <Sprite xml={art} width={size} />;
   const title = size >= 145 ? label.name : '';
   const picture = stickerArt(label.sticker, recipe.ids[0]);

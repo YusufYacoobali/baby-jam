@@ -6,9 +6,13 @@ import {
 } from '../src/game/pour.ts';
 import { kitchenLayout } from '../src/ui/layout.ts';
 
-test('the jar fills automatically over twenty active seconds, with one lid and one save', () => {
+test('the jar waits for input, then fills over twenty active seconds with one lid and one save', () => {
   assert.equal(pourDuration, 20_000);
   const state = newPour();
+  advancePour(state, 60_000);
+  assert.equal(state.elapsed, 0);
+  assert.equal(state.running, false);
+  assert.equal(setFlow(state, true), true);
   assert.equal(advancePour(state, 19_999), undefined);
   assert.equal(state.running, true);
   advancePour(state, 1);
@@ -25,6 +29,7 @@ test('the jar fills automatically over twenty active seconds, with one lid and o
 
 test('a caught-up animation frame cannot bypass the lid or double-award the recipe', () => {
   const state = newPour();
+  setFlow(state, true);
   assert.equal(advancePour(state, 25_000), 'lid');
   assert.equal(advancePour(state, 17), 'collect');
   assert.equal(advancePour(state, 25_000), undefined);
@@ -32,6 +37,7 @@ test('a caught-up animation frame cannot bypass the lid or double-award the reci
 
 test('tap glass to toggle, tap the stream to play, hold and release to pause', () => {
   const state = newPour();
+  setFlow(state, true);
   advancePour(state, 10_000);
   assert.equal(touchPour(state, 100, -24), false);
   assert.equal(liftPour(state, false), false);

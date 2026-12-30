@@ -41,10 +41,11 @@ The [Berry Burst artwork](store/) includes the app icons and store screenshots. 
 - **Choose fruit.** Tap or drag up to three into the bowl. Tap a fruit's empty shelf spot to put it back. The sparkling jar gives a picture clue for a new combination.
 - **Squish.** Press a fruit in the bowl. Keep holding through the zoom, rub it, or tap a few times. Try sliding down the bunch of grapes.
 - **Mash for 30 seconds.** Once the whole fruit has burst, hold, rub or keep tapping. The golden ring fills as you mash and pauses when you stop. Each wave brings more pieces. Tap the jar when the arrow appears for chunky jam, or clear the last pieces for silky jam.
-- **Pour for 20 seconds.** Watch the jar fill up close. Bend the stream with a finger, tap the glass to pause or resume, or hold and lift to stop. The back arrow goes to your ready bowl. The lid closes once, saving the batch before decoration.
+- **Tilt to pour.** Start at a comfortable angle. Tip left, right or forward to start the stream, rock the phone to steer, and return to the starting angle to pause. A deeper tip fills a jar in about 20 seconds of pouring. Tap the glass to start or stop with the phone on a table, or drag and hold the stream until you lift your finger. The back arrow returns to the ready bowl.
+- **Catch your sticker.** Closing the lid saves the batch. The Congrats sticker shows a new discovery, a repeat jar number or a crown for the final recipe. Start decorating or tasting at any time.
 - **Make a label.** Tap a picture, add a short name, or go straight to Taste. Use the pencil by the name on Toast’s table to change it later. Choosing the fruit picture and clearing the name restores the original label.
 - **Feed Toast.** Drag the spoon to Toast or tap for a bite. The bread takes on the jam’s colour. Try the three picture buttons above Toast in any order. Tap the spoon again for a fresh helping. Tap the name below to mix again, or choose a new fruit.
-- **Visit the pantry.** Tap the little jar shelf at the top right to taste any saved jam again. Each flavour has one shelf spot with its batch count, latest texture and shared label. At 41 flavours, tap the crown to shuffle Toast’s jam colour.
+- **Visit the pantry.** Tap the shelf at the top right. Each question mark hides one of the 41 recipes. Tap a silhouette to see its fruit clue, then make the jam to reveal its name and colour. Tap a finished jar to taste it again. Each flavour keeps its count, latest texture and shared label. At 41 flavours, tap the crown to shuffle Toast’s jam colour.
 
 | Button | What happens after a bite |
 | --- | --- |
@@ -53,6 +54,8 @@ The [Berry Burst artwork](store/) includes the app icons and store screenshots. 
 | Stars | Tap a beat to send Toast bouncing through sprinkles. Try a few quick taps. |
 
 The speaker switch mutes both the effects and the quiet kitchen ambience. There is no music. System Reduce Motion settings soften the animations. Sound preference, jar counts, recency, labels and textures stay on the device. Expo Go, locally installed apps and browsers have separate storage. Uninstalling or clearing app data can erase the shelf.
+
+The game reads motion only during the pour. It processes the readings locally and discards them when you leave. Switching apps pauses the pour and resets the resting angle. In a mobile browser, tilt may require HTTPS and tapping **Enable tilt**. Touch works without motion access.
 
 ## Web and checks
 

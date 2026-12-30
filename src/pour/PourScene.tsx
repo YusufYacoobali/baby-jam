@@ -8,36 +8,41 @@ import { scheduleOnRN, scheduleOnUI } from 'react-native-worklets';
 import type { Recipe, Texture } from '../game/game';
 import {
   advancePour, focusPour, lidPose, liftPour, movePour, newPour, pourDuration, pourLayout,
-  setFlow, touchPour,
+  setFlow, touchPour, type Gravity,
 } from '../game/pour';
 import type { Feedback } from '../game/useFeedback';
-import { loadSprites } from '../mash/sprites';
 import { contact, napkin } from '../stand/art';
 import { Sprite } from '../ui/Art';
 import { lidArt } from '../ui/jarArt';
 import { drawPour } from './draw';
 import { glassSprites } from './glass';
+import { PourCue } from './PourCue';
 import { PourSurface } from './PourSurface';
+import { TiltInput, useTiltPermission } from './TiltInput';
 
 const web = Platform.OS === 'web';
 type Props = {
   width: number; height: number; header: number; recipe: Recipe; texture: Texture;
   feedback: Feedback; sound: boolean; onCollect: () => void;
 };
-type Effect = 'pour' | 'snap' | 'cancel' | 'full' | 'lid' | 'collect' | 'pop' | 'bubble';
+type Effect = 'pour' | 'snap' | 'cancel' | 'full' | 'lid' | 'collect';
 
 export function PourScene({ width, height, header, recipe, texture, feedback, sound, onCollect }: Props) {
   const reduced = useReducedMotion();
   const layout = useMemo(() => pourLayout(width, height), [width, height]);
   const { jar, jarTop, centerX, lip } = layout;
   const art = useMemo(() => ({
-    recipe, texture, reduced, glass: glassSprites(), pieces: loadSprites(recipe.ids),
+    recipe, texture, reduced, glass: glassSprites(),
   }), [recipe, texture, reduced]);
   const clock = useSharedValue(newPour);
   const frame = useSharedValue(() => drawPour(newPour(), art, layout, header));
   const lastFrame = useSharedValue(-1);
   const lidClock = useSharedValue(0);
-  const [running, setRunning] = useState(true);
+  const sample = useSharedValue<Gravity>({ x: 0, y: 0, z: 0, sequence: 0 });
+  const [running, setRunning] = useState(false);
+  const [active, setActive] = useState(true);
+  const [canTilt, setCanTilt] = useState(false);
+  const ask = useTiltPermission();
   const [sealing, setSealing] = useState(false);
   const previousSound = useRef(sound);
   const callbacks = useRef({ feedback, onCollect });
@@ -62,30 +67,37 @@ export function PourScene({ width, height, header, recipe, texture, feedback, so
   useEffect(() => {
     mounted.current = true;
     function focus(active: boolean) {
+      setActive(active);
+      if (!active) setCanTilt(false);
       scheduleOnUI(() => {
         'worklet';
         lastFrame.value = -1;
+        clock.value.sequence = sample.value.sequence;
         if (focusPour(clock.value, active)) scheduleOnRN(emit, 'cancel');
       });
     }
     const subscription = AppState.addEventListener('change', status => focus(status === 'active'));
+    const blur = Platform.OS === 'android' && AppState.addEventListener('blur', () => focus(false));
+    const resume = Platform.OS === 'android' && AppState.addEventListener('focus', () => {
+      if (AppState.currentState === 'active') focus(true);
+    });
     const visibility = () => focus(!document.hidden);
     if (web) document.addEventListener('visibilitychange', visibility);
     if ((web && document.hidden) || (AppState.currentState && AppState.currentState !== 'active')) {
       focus(false);
-    } else {
-      emit('pour');
     }
     return () => {
       mounted.current = false;
       subscription.remove();
+      if (blur) blur.remove();
+      if (resume) resume.remove();
       if (web) document.removeEventListener('visibilitychange', visibility);
       callbacks.current.feedback('cancel');
       if (web) queueMicrotask(() => {
         if (!mounted.current) frame.value.dispose();
       });
     };
-  }, [clock, emit, frame, lastFrame]);
+  }, [clock, emit, frame, lastFrame, sample]);
 
   useEffect(() => {
     if (sound && !previousSound.current && running && !sealing) emit('pour');
@@ -96,17 +108,21 @@ export function PourScene({ width, height, header, recipe, texture, feedback, so
   useFrameCallback(useCallback(({ timestamp }: { timestamp: number }) => {
     'worklet';
     const state = clock.value;
-    const delta = lastFrame.value < 0 ? 0 : timestamp - lastFrame.value;
+    // A resumed UI thread can receive one very long frame before AppState.
+    // Never credit an entire interruption to a stationary sensor or finger.
+    const delta = lastFrame.value < 0 ? 0 : Math.min(400, timestamp - lastFrame.value);
     lastFrame.value = timestamp;
     if (!state.active || state.saved) return;
     const before = state.elapsed;
-    const event = advancePour(state, delta);
+    const wasRunning = state.running;
+    const calibrated = state.lastReading >= 0;
+    const event = advancePour(state, delta, sample.value);
+    if (calibrated !== (state.lastReading >= 0)) scheduleOnRN(setCanTilt, !calibrated);
     if (before < pourDuration && state.elapsed >= pourDuration) scheduleOnRN(emit, 'full');
+    else if (wasRunning !== state.running) scheduleOnRN(emit, state.running ? 'pour' : 'cancel');
     if (event) scheduleOnRN(emit, event);
     if (state.elapsed >= pourDuration) {
       lidClock.value = state.elapsed;
-    } else if (Math.floor(before / 1820) < Math.floor(state.elapsed / 1820)) {
-      scheduleOnRN(emit, texture === 'chunky' ? 'pop' : 'bubble');
     }
     const resting = !state.running && state.elapsed < pourDuration && state.time - state.change > 850;
     if (resting && drawn.value >= state.change + 800) return;
@@ -115,7 +131,7 @@ export function PourScene({ width, height, header, recipe, texture, feedback, so
     frame.value = drawPour(state, art, layout, header);
     old?.dispose();
     drawn.value = state.time;
-  }, [art, clock, drawn, emit, frame, header, lastFrame, layout, lidClock, reduced, texture]));
+  }, [art, clock, drawn, emit, frame, header, lastFrame, layout, lidClock, reduced, sample]));
   useLayoutEffect(() => { drawn.value = -1; }, [drawn, layout, header]);
 
   function toggle() {
@@ -145,7 +161,6 @@ export function PourScene({ width, height, header, recipe, texture, feedback, so
       const x = (event.x - centerX) * unit + 100;
       const y = (event.y + top - jarTop) * unit;
       if (touchPour(state, x, y)) scheduleOnRN(emit, 'pour');
-      else if (!state.jarTap) scheduleOnRN(emit, 'pop');
     },
     onUpdate: event => {
       'worklet';
@@ -173,32 +188,35 @@ export function PourScene({ width, height, header, recipe, texture, feedback, so
   }, [enter]);
   const arrival = useAnimatedStyle(() => ({
     opacity: Math.min(1, 0.35 + enter.value * 1.8),
-    transform: [{ translateY: (1 - enter.value) * 20 }],
   }));
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
+      {active && !sealing && <TiltInput sample={sample} />}
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, arrival]}>
-        <View style={{ position: 'absolute', left: centerX - jar * 0.558, top: jarTop + jar * 0.789,
+        <View style={{ position: 'absolute', left: centerX - jar * 0.558, top: header + jarTop + jar * 0.789,
           transform: [{ rotate: '-3deg' }] }}>
           <Sprite xml={napkin} width={jar * 1.116} height={jar * 0.292} />
         </View>
-        <View style={{ position: 'absolute', left: centerX - jar * 0.47, top: jarTop + jar * 0.875 }}>
+        <View style={{ position: 'absolute', left: centerX - jar * 0.47, top: header + jarTop + jar * 0.875 }}>
           <Sprite xml={contact} width={jar * 0.94} height={jar * 0.133} />
         </View>
-        <View style={{ position: 'absolute', top: -header }}>
+        <View style={StyleSheet.absoluteFill}>
           <PourSurface frame={frame} width={width} height={height + header} />
         </View>
-        <Animated.View style={[{ position: 'absolute', left: centerX - jar / 2, top: jarTop }, lid]}>
+        <Animated.View style={[{ position: 'absolute', left: centerX - jar / 2, top: header + jarTop }, lid]}>
           <Sprite xml={lidArt(recipe.color)} width={jar} />
         </Animated.View>
       </Animated.View>
       {!sealing && <GestureDetector gesture={gesture} touchAction="none" userSelect="none">
         <View accessible focusable accessibilityRole="button"
           accessibilityLabel={running ? 'Pause pouring' : 'Resume pouring'}
-          accessibilityHint="Tap the glass to pause or resume. Drag the jam to make it sway."
+          accessibilityHint={canTilt ? 'Tilt to pour and steer, then level to pause. Or tap the jar to start or stop.'
+            : 'Tap the glass to pause or resume. Drag the jam to make it sway.'}
           onAccessibilityTap={accessible} accessibilityActions={[{ name: 'activate' }]}
-          onAccessibilityAction={accessible} style={{ position: 'absolute', top, width, bottom: 0 }} />
+          onAccessibilityAction={accessible} style={{ position: 'absolute', top: header + top, width, bottom: 0 }} />
       </GestureDetector>}
+      {!running && !sealing && <PourCue layout={layout} header={header} canTilt={canTilt}
+        color={recipe.color} ask={canTilt ? undefined : ask} />}
     </View>
   );
 }
