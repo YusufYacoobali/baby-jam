@@ -4,7 +4,7 @@ import {
   withSpring, withTiming, type SharedValue,
 } from 'react-native-reanimated';
 
-export type StandEffect = (kind: 'lift' | 'land' | 'bonk' | 'empty' | 'full', id: number) => void;
+export type StandEffect = (kind: 'grab' | 'land' | 'bonk' | 'empty' | 'full', id: number) => void;
 
 export const snap = { stiffness: 330, mass: 1, damping: 16 };
 export const released = { id: -1, x: 0, y: 0 };

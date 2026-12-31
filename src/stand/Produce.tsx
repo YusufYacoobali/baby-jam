@@ -1,4 +1,4 @@
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 import { GestureDetector } from 'react-native-gesture-handler';
 import Animated, { useAnimatedStyle, useDerivedValue, withSpring } from 'react-native-reanimated';
 import { fruits } from '../game/game';
@@ -6,6 +6,7 @@ import { Sprite } from '../ui/Art';
 import { characters, fruitShadow, glint, sparks } from './art';
 import { fruitBase } from './layout';
 import { snap } from './motion';
+import { acceptsClick, type FruitClick } from './tap';
 import { useFruitMotion, type FruitProps } from './useFruitMotion';
 
 const turn = Math.PI * 2;
@@ -18,7 +19,7 @@ export function Produce(props: FruitProps) {
   const { id, hinted, guide, layout: { shelves }, motion } = props;
   const { reduced, clock, idle, wave, drag, kick, bumped, impact } = motion;
   const {
-    origin, slot, goal, picked, full, pan, tap, touchEnd,
+    origin, slot, goal, picked, full, pan, select,
     x, y, scale, tilt, press, flight, lift, shimmer, dropDepth, overLip,
   } = useFruitMotion(props);
   const { size } = slot;
@@ -116,7 +117,7 @@ export function Produce(props: FruitProps) {
       <Animated.View pointerEvents="none" style={[s.ghost, origin, hollow]}>
         <Sprite xml={art.ghost} width={size} height={size} />
       </Animated.View>
-      <Animated.View pointerEvents="none" style={[s.float, origin, body, depth]}>
+      <Animated.View pointerEvents="none" testID={`stand-fruit-${id}`} style={[s.float, origin, body, depth]}>
         <Sprite xml={art.body} width={size} height={size} />
         <Animated.View style={[StyleSheet.absoluteFill, regular]}>
           <Sprite xml={art.smile} width={size} height={size} />
@@ -142,11 +143,15 @@ export function Produce(props: FruitProps) {
         <Sprite xml={sparks} width={size} height={size} />
       </Animated.View>
       <GestureDetector gesture={pan} touchAction="none" userSelect="none" enableContextMenu={false}>
-        <Pressable accessibilityRole="button" accessibilityLabel={fruits[id].name}
+        <View collapsable={false} accessible focusable accessibilityRole="button" accessibilityLabel={fruits[id].name}
           accessibilityState={{ selected: picked }} aria-pressed={picked}
           accessibilityHint={picked ? 'Return to the shelf' : full ? 'The bowl is full'
-            : hinted ? 'Add to the bowl for this recipe' : 'Add to the bowl'}
-          style={[s.hit, origin]} onPress={tap} onTouchEnd={touchEnd} />
+            : hinted ? 'Add to the bowl for this recipe' : 'Drag to the bowl or tap to add'}
+          accessibilityActions={[{ name: 'activate' }]} onAccessibilityAction={select} onAccessibilityTap={select}
+          onClick={event => {
+            if (acceptsClick(event.nativeEvent as FruitClick, Platform.OS === 'web')) select();
+          }}
+          style={[s.hit, origin]} />
       </GestureDetector>
     </>
   );
@@ -154,7 +159,7 @@ export function Produce(props: FruitProps) {
 
 const s = StyleSheet.create({
   float: { position: 'absolute' },
-  hit: { position: 'absolute', zIndex: 6, borderRadius: 24 },
+  hit: { position: 'absolute', zIndex: 6, borderRadius: 24, cursor: 'pointer' },
   ghost: { position: 'absolute', zIndex: 1 },
   burst: { position: 'absolute', zIndex: 5 },
 });

@@ -105,6 +105,8 @@ export function PourScene({ width, height, header, recipe, texture, feedback, so
   }, [emit, running, sealing, sound]);
 
   const drawn = useSharedValue(-1);
+  const size = width + ':' + height + ':' + header;
+  const drawnSize = useSharedValue(size);
   useFrameCallback(useCallback(({ timestamp }: { timestamp: number }) => {
     'worklet';
     const state = clock.value;
@@ -125,14 +127,16 @@ export function PourScene({ width, height, header, recipe, texture, feedback, so
       lidClock.value = state.elapsed;
     }
     const resting = !state.running && state.elapsed < pourDuration && state.time - state.change > 850;
-    if (resting && drawn.value >= state.change + 800) return;
-    if (state.time - drawn.value < (reduced ? 40 : 15) && !event) return;
+    // A paused jar still needs its first frame at the new size after resize.
+    if (drawnSize.value === size) {
+      if (resting && drawn.value >= state.change + 800) return;
+      if (state.time - drawn.value < (reduced ? 40 : 15) && !event) return;
+    } else drawnSize.value = size;
     const old = web ? frame.value : undefined;
     frame.value = drawPour(state, art, layout, header);
     old?.dispose();
     drawn.value = state.time;
-  }, [art, clock, drawn, emit, frame, header, lastFrame, layout, lidClock, reduced, sample]));
-  useLayoutEffect(() => { drawn.value = -1; }, [drawn, layout, header]);
+  }, [art, clock, drawn, drawnSize, emit, frame, header, lastFrame, layout, lidClock, reduced, sample, size]));
 
   function toggle() {
     'worklet';
@@ -210,7 +214,7 @@ export function PourScene({ width, height, header, recipe, texture, feedback, so
       {!sealing && <GestureDetector gesture={gesture} touchAction="none" userSelect="none">
         <View accessible focusable accessibilityRole="button"
           accessibilityLabel={running ? 'Pause pouring' : 'Resume pouring'}
-          accessibilityHint={canTilt ? 'Tilt to pour and steer, then level to pause. Or tap the jar to start or stop.'
+          accessibilityHint={canTilt ? 'Tilt to pour and steer. Bring the phone upright to pause. Or tap the jar to start or stop.'
             : 'Tap the glass to pause or resume. Drag the jam to make it sway.'}
           onAccessibilityTap={accessible} accessibilityActions={[{ name: 'activate' }]}
           onAccessibilityAction={accessible} style={{ position: 'absolute', top: header + top, width, bottom: 0 }} />

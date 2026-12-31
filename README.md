@@ -21,9 +21,12 @@ npm start
 
 `npm start` selects Expo Go explicitly. The equivalent Expo command is `npx expo start --go`. Plain `npx expo start` can target the development client because this project also supports local installs. If the Expo Go version on a phone doesn't support SDK 58, use a local build below.
 
-### Preview the final crown
+### Test the controls or the final crown
 
-Run `npm run preview:crown` in place of `npm start` and open the Expo Go QR code. The preview starts as Pixie Punch completes the collection. Reload to watch it again. It runs entirely in memory and leaves your real collection untouched. Stop Metro and run `npm start` to resume your game.
+Use either command in place of `npm start` and scan the Expo Go QR code. Both previews run entirely in memory and leave your saved jars untouched. Reload to start over. Stop Metro and run `npm start` to resume your game.
+
+- `npm run preview:controls` opens the fruit stand. Drag fruit into the bowl and tap it to go straight to pouring. Tip sideways, bring the phone upright to pause, then tip again. The back arrow returns to your fruit for another try.
+- `npm run preview:crown` starts as Pixie Punch completes the collection.
 
 ## Install locally
 
@@ -42,10 +45,10 @@ The [Berry Burst artwork](store/) includes the app icons and store screenshots. 
 
 ## Things to try
 
-- **Choose fruit.** Tap or drag up to three into the bowl. Tap a fruit's empty shelf spot to put it back. The sparkling jar gives a picture clue for a new combination.
+- **Choose fruit.** Drag a fruit from either shelf and let go when the bowl lights up and opens its mouth. A missed drop springs back to the shelf. You can also tap to add fruit. Pick up to three, or tap an empty spot to put its fruit back. The sparkling jar gives a picture clue for a new combination.
 - **Squish.** Press a fruit in the bowl. Keep holding through the zoom, rub it, or tap a few times. Try sliding down the bunch of grapes.
 - **Mash for 30 seconds.** Once the whole fruit has burst, hold, rub or keep tapping. The golden ring fills as you mash and pauses when you stop. Each wave brings more pieces. Tap the jar when the arrow appears for chunky jam, or clear the last pieces for silky jam.
-- **Tilt to pour.** Start at a comfortable angle. Tip left, right or forward to start the stream, rock the phone to steer, and return to the starting angle to pause. A deeper tip fills a jar in about 20 seconds of pouring. Tap the glass to start or stop with the phone on a table, or drag and hold the stream until you lift your finger. The back arrow returns to the ready bowl.
+- **Tilt to pour.** Tip left, right or forward to pour. Rock side to side to steer. Bring the phone upright and hold it there for a moment to pause, even if you started at a slant. Tip again to continue from the same fill level. A deep tip fills the jar in about 20 seconds of pouring. You can also tap the glass to start or stop, or hold and drag the stream until you lift your finger. The back arrow returns to the ready bowl.
 - **Catch your sticker.** Closing the lid saves the batch. A star jumps from the jar and lands with a thump, a quick shake and a burst of paper confetti. The sticker shows a new discovery, a repeat jar number or a crown for the final recipe. Start decorating or tasting at any time. Reduce Motion keeps the sticker still and replaces the impact with a gentle chime.
 - **Follow a new jar.** After the star, My jams scrolls to your recipe’s numbered spot. Your jar dives into the question mark, the colour rises and the count jumps. Tap the shelf to skip ahead. If you start decorating during the star, your jar takes its name and sticker along when you tap Taste. Repeat flavours skip the flight.
 - **Make a label.** Tap a picture, add a short name, or go straight to Taste. Use the pencil by the name on Toast’s table to change it later. Choosing the fruit picture and clearing the name restores the original label.

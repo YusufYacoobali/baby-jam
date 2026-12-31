@@ -33,7 +33,9 @@ def play(page, origin, snapshots, tilt=False):
         window.cues = []
         const play = HTMLMediaElement.prototype.play
         HTMLMediaElement.prototype.play = function () {
-            cues.push(new URL(this.src).pathname.split('/').pop().split('.')[0])
+            const name = new URL(this.src).pathname.split('/').pop().split('.')[0]
+            cues.push(name)
+            if (name === 'pour') window.pourAudio = this
             return play.apply(this, arguments)
         }
     """)
@@ -89,11 +91,48 @@ def play(page, origin, snapshots, tilt=False):
     def count(name):
         return page.evaluate('name => cues.filter(c => c === name).length', name)
 
+    def check_fruit(fruit_id, point):
+        # Check the illustration independently of the fixed shelf button.
+        # Chromium can deliver the last coalesced MOVE a few frames later.
+        fruit = page.get_by_test_id(f'stand-fruit-{fruit_id}')
+        for _ in range(5):
+            advance(32)
+            box = fruit.bounding_box()
+            dx = box['x'] + box['width'] / 2 - point[0]
+            dy = box['y'] + box['height'] / 2 - point[1]
+            if abs(dx) < box['width'] / 4 and abs(dy) < box['height'] / 2:
+                return
+        raise AssertionError(f'Fruit {fruit_id} at {box} did not reach {point}')
+
     see('Empty bowl')
     advance(640)
-    drag(point('Strawberry'), point('Empty bowl'))
+    berry, miss, bowl = point('Strawberry'), point('Blueberry'), point('Empty bowl')
+    drag(berry, miss, lift=False)
+    check_fruit(0, miss)
+    touch('End')
+    advance(640)
+    check_fruit(0, berry)
+    assert page.get_by_label('Empty bowl', exact=True).count(), 'A missed drop must not select a fruit'
+    drag(berry, bowl, lift=False)
+    check_fruit(0, bowl)
+    assert page.get_by_label('Empty bowl', exact=True).count(), 'Wait for release before picking'
+    photo('00-carry')
+    touch('Cancel')
+    advance(640)
+    check_fruit(0, berry)
+    assert page.get_by_label('Empty bowl', exact=True).count(), 'A canceled drag cannot add a fruit'
+    print('PASS  Fruit follows the finger and springs home after a miss or cancellation')
+    # A fast swipe can reach the rim in a single motion event.
+    touch('Start', berry)
+    advance(24)
+    touch('Move', bowl)
+    touch('End')
+    advance(400)
     drop = point('Start mashing', .7, .4)
     drag(point('Lemon'), drop, lift=False)
+    check_fruit(4, drop)
+    assert page.get_by_label('Lemon', exact=True).get_attribute('aria-pressed') != 'true'
+    photo('00-second-fruit')
     # One finger holds the lemon while another tries to squash the strawberry.
     touch('Start', drop, point('Start mashing', .28, .45))
     advance(480)
@@ -104,7 +143,7 @@ def play(page, origin, snapshots, tilt=False):
     for fruit in ['Strawberry', 'Lemon']:
         assert page.get_by_label(fruit, exact=True).get_attribute('aria-pressed') == 'true'
     photo('01-bowl')
-    print('PASS  Two-finger drag leaves both fruits on the counter until a fresh touch')
+    print('PASS  A quick swipe and a two-finger drag fill the bowl without starting a mash')
 
     press(point('Start mashing', .345, .36), 520)
     b = see('Squish the fruit')
@@ -160,29 +199,70 @@ def play(page, origin, snapshots, tilt=False):
     press(point('Pour jam'))
     see('Resume pouring')
     if tilt:
+        surface = page.locator('canvas:visible').first
+
+        def stream_x():
+            # The band between bowl and jar is transparent except for the falling jam.
+            return surface.evaluate("""c => {
+                const row = c.getContext('2d').getImageData(0, c.height * .45, c.width, 1).data
+                let total = 0, n = 0
+                for (let x = 0; x < c.width; x++) {
+                    if (row[4 * x + 3] > 127) { total += x; n++ }
+                }
+                return n ? total / n / c.width : null
+            }""")
+
+        def pink_fill():
+            # Measure Pink Lemonade in a vertical slice of the glass after the tail lands.
+            return surface.evaluate("""c => {
+                const col = c.getContext('2d').getImageData(c.width / 2, c.height * .7, 1, c.height * .3).data
+                let pink = 0
+                for (let i = 0; i < col.length; i += 4) if (col[i] > col[i + 1] + 80) pink++
+                return pink
+            }""")
+
         device_pose(38, 0, 18)
         photo('05-tilt')
         assert count('pour') == 0, 'Starting pose must not pour'
         assert see('Back to bowl')['y'] >= 59
-        assert page.locator('canvas').evaluate_all("""elements => elements.some(canvas => {
+        assert surface.evaluate("""canvas => {
             const {y, height} = canvas.getBoundingClientRect()
             return y === 0 && height >= innerHeight - 35 && canvas.getContext('2d')
               .getImageData(canvas.width >> 1, 0, 1, 1).data[3] === 255
-        })"""), 'The bowl must reach the top of the display'
+        }"""), 'The bowl must reach the top of the display'
         device_pose(38, -36, 24)
         see('Pause pouring')
+        left = stream_x()
+        assert left is not None and left < .46, 'Left tilt should move the stream left'
         photo('06-left')
         device_pose(38, 36, 24)
         see('Pause pouring')
+        right = stream_x()
+        assert right is not None and right > .54, 'Right tilt should move the stream right'
         photo('06-right')
         assert count('pour') == 1, 'Switching sides should not restart the sound'
         device_pose(38, 0, 20)
         see('Resume pouring')
-        device_pose(12, 0, 48)
+        device_pose(12, 0, 24)
         see('Pause pouring')
         photo('06-forward')
         assert count('pour') == 2
-        print('PASS  Camera inset, left and right tilt, level to pause and tip forward')
+        # The player started at 38 degrees, so vertical is far from the initial
+        # neutral. Keep reporting live samples to rule out a sensor timeout.
+        device_pose(88, 0, 12)
+        assert page.get_by_label('Resume pouring', exact=True).count(), 'Raise the phone to stop'
+        assert page.evaluate('window.pourAudio.paused'), 'Raising the phone should stop the loop'
+        device_pose(88, 0, 12)
+        assert stream_x() is None, 'The trailing end of the stream should have landed'
+        photo('06-upright')
+        settled = pink_fill()
+        device_pose(92, -3, 24)
+        assert settled > 0 and pink_fill() == settled, 'The fill must stay still while upright'
+        device_pose(60, 0, 24)
+        see('Pause pouring')
+        assert stream_x() is not None and count('pour') == 3
+        photo('06-resumed')
+        print('PASS  Tilt steers the stream, upright stops both jam and sound, tipping resumes once')
     else:
         advance(590)
         photo('05-tap')
@@ -219,9 +299,10 @@ def play(page, origin, snapshots, tilt=False):
     assert collection() == {'04': 1}, 'The jar should already be saved'
     discovery = 'Pink Lemonade added to My jams. 1 of 41.'
     spot = page.get_by_test_id('pantry-slot-9')  # fixed row four, left column
-    # Let the star finish on tilt, or decorate early on the touch-only path.
-    # Both must show the flight exactly once and return to the correct screen.
-    if tilt:
+    # Follow the moving shelf on the full-motion tilt path. With reduced
+    # motion or touch only, decorate early and check the reveal on leaving.
+    follow_flight = tilt and not calm
+    if follow_flight:
         step(25, 100)
         see(discovery)
         step(3, 100)
@@ -232,7 +313,7 @@ def play(page, origin, snapshots, tilt=False):
         assert count('shelf') == 0
         photo('09-flight')
         step(6, 100)
-        assert count('shelf') == (0 if calm else 1)
+        assert count('shelf') == 1
         photo('09-fill')
         step(7, 100)
         jar = page.get_by_test_id('discovery-target').bounding_box()
@@ -253,7 +334,7 @@ def play(page, origin, snapshots, tilt=False):
     advance(500)
     photo('10-rainbow')
     press(point('Taste jam'))
-    if not tilt:
+    if not follow_flight:
         see(discovery)
         step(5, 100)
         photo('10-custom-flight')
@@ -314,7 +395,7 @@ def play(page, origin, snapshots, tilt=False):
     assert spot.get_by_label('Taste Berry Sky, Pink Lemonade, silky, 1 jar', exact=True).count() == 1
     assert page.get_by_label('Mystery jar 1 of 41', exact=True).count() == 1
     assert page.get_by_label('Mystery jar 10 of 41', exact=True).count() == 0
-    if tilt:
+    if follow_flight:
         # On reopening, the recorded scroll position should match the reveal.
         reopened = spot.bounding_box()
         assert abs(landed['y'] - reopened['y']) < 3

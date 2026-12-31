@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import { face } from '../prototype/art.js';
 import { fruits } from '../prototype/recipes.js';
 import { characters, empty, smiling, waiting } from '../src/stand/art.ts';
-import { bumpedFruit, canDrop, inBowl, pressedFruit, standLayout } from '../src/stand/layout.ts';
+import {
+  bumpedFruit, canCatch, canDrop, carriedFruit, dragDistance, inBowl, pressedFruit, standLayout,
+} from '../src/stand/layout.ts';
 
 test('each fruit can blink or change expression without a second face underneath', () => {
   assert.equal(characters.length, fruits.length);
@@ -68,6 +70,38 @@ test('a drag can only bump a different fruit still on a shelf', () => {
     if (id !== 0) {
       assert.equal(near(id, berry, []), 0);
       assert.equal(near(id, berry, [0]), -1);
+    }
+  }
+});
+
+test('every fruit follows a grip on either edge through a full drag or a single quick swipe', () => {
+  for (const [width, height] of [[225, 264], [358, 486], [415, 634], [657, 905]]) {
+    const { slots, bowl } = standLayout(width, height);
+    for (const slot of slots) {
+      for (const edge of [0.08, 0.5, 0.92]) {
+        const x = slot.size * edge;
+        const y = slot.size - x;
+        // Both axes include a nonzero window inset. Local coordinates at
+        // release are deliberately absent, as in a different host frame.
+        const down = {
+          x, y, absoluteX: slot.x - slot.size / 2 + x + 48, absoluteY: slot.y - slot.size / 2 + y + 175,
+        };
+        const initial = carriedFruit(slot, down, down);
+        assert.equal(initial.x, slot.x);
+        assert.equal(initial.y, slot.y);
+        assert.ok(!canCatch(bowl, initial));
+        const slight = carriedFruit(slot, down, { ...down, absoluteY: down.absoluteY + 3 });
+        assert.ok(slight.distance < dragDistance);
+        assert.ok(Math.hypot(slight.x - slot.x, slight.y - slot.y) < dragDistance);
+        for (const dx of [-0.6, 0, 0.6]) {
+          const px = width / 2 + dx * bowl.width;
+          const target = carriedFruit(slot, down, { absoluteX: px + 48, absoluteY: bowl.rimY + 175 });
+          assert.ok(Math.abs(target.x - px) < 0.001);
+          assert.ok(Math.abs(target.py - bowl.rimY) < 0.001);
+          assert.ok(Math.abs(target.y - (bowl.rimY - slot.size * 0.31)) < 0.001);
+          assert.ok(canCatch(bowl, target));
+        }
+      }
     }
   }
 });

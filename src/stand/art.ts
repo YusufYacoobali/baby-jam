@@ -42,6 +42,16 @@ export const waiting = empty.replace(/<g class="normalLook">.+?<\/g>/,
   '<ellipse cx="0" cy="10" rx="15" ry="17" fill="' + ink + '"/>' +
   '<ellipse cx="0" cy="18" rx="10" ry="6" fill="#ff7884"/>');
 
+// A warm outline traces the bowl's actual profile. Keeping this behind the
+// bowl lets the fruit pass over the halo and disappear behind the front lip.
+const catchLight = 'M16 76C19 21 381 21 384 76Q388 103 366 113Q339 229 195 224Q60 227 34 113Q12 101 16 76Z';
+export const halo = wrap(
+  '<g fill="none" stroke="#ffe64a">' +
+  '<path d="' + catchLight + '" stroke-width="52" opacity=".21"/>' +
+  '<path d="' + catchLight + '" stroke-width="35" opacity=".57"/>' +
+  '<path d="' + catchLight + '" stroke-width="22" stroke="#fffaca"/>' +
+  '</g>', '-38 -32 476 300');
+
 // A gingham cloth drawn in perspective. The seam and the hem follow the
 // rounded corners without relying on browser-only SVG filters or masks.
 const cloth = 'M53 12Q55 8 66 8H454Q465 8 467 12L510 101Q516 115 496 115H24Q4 115 10 101Z';

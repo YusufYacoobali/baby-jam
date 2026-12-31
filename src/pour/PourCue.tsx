@@ -41,8 +41,8 @@ type Props = {
 export function PourCue({ layout, header, canTilt, color, ask }: Props) {
   const { jar, jarTop, lip, w } = layout;
   const size = Math.min(jar * 0.31, (jarTop - lip + jar * 0.21) * 0.45);
-  const top = header + (lip + jarTop) / 2 - size * (ask ? 0.95 : 0.74);
   const showPhone = canTilt || !!ask;
+  const top = header + (lip + jarTop) / 2 - size * (showPhone ? 0.95 : 0.74);
   const art = useMemo(() => showPhone ? phone(color) : tap, [color, showPhone]);
   const reduced = useReducedMotion();
   const phase = useSharedValue(0);
@@ -83,6 +83,8 @@ export function PourCue({ layout, header, canTilt, color, ask }: Props) {
           backgroundColor: '#ffdc43', borderColor: ink, borderWidth: size * 0.039 }]}>
         {ask ? 'Enable tilt' : canTilt ? 'Tilt or tap the jar' : 'Tap the jar'}
       </Text>
+      {canTilt && <Text maxFontSizeMultiplier={1.1}
+        style={[s.text, { fontSize: size * 0.235, lineHeight: size * 0.35 }]}>Hold upright to pause</Text>}
     </View>
   );
   return (

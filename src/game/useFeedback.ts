@@ -28,7 +28,7 @@ type Cue = Clip | 'squeeze' | 'swirl' | 'heartbeat' | 'bubble' | 'shuffle' | 'sn
   | 'windup' | 'celebrate' | 'cheer' | 'settle' | 'silenceReward'
   | 'shelfLift' | 'shelfHit' | 'shelfTick' | 'shelfCalm' | 'shelfCancel'
   | 'crownLift' | 'crownCharge' | 'crownDive' | 'crownHit' | 'crownShine' | 'crownCalm' | 'crownCancel'
-  | 'return' | 'bonk' | 'empty' | 'full' | 'land' | 'start' | 'mute' | 'unmute' | 'cancel';
+  | 'grab' | 'return' | 'bonk' | 'empty' | 'full' | 'land' | 'start' | 'mute' | 'unmute' | 'cancel';
 export type Feedback = (kind: Cue, id?: number) => void;
 
 type Voice = { player: AudioPlayer; version: number; owner?: Clip };
@@ -151,6 +151,7 @@ function pulse(kind: Cue, id: number) {
     case 'crownCharge': return impact(Light, Clock_Tick);
     case 'crownDive': return impact(Soft, release);
     case 'crownHit': return impact(Heavy, Long_Press);
+    case 'grab':
     case 'shelfLift': return impact(Soft, gestures ? Gesture_Start : Clock_Tick);
     case 'shelfHit': return impact(id === 2 ? Heavy : Rigid, Long_Press);
     case 'celebrate': return impact(id ? Heavy : Medium, Long_Press);
@@ -290,6 +291,7 @@ export function useFeedback(enabled: boolean): Feedback {
       case 'pick': return play('pick', note, 0.48);
       case 'unmute': return play('pick', 1.18, 0.50);
       case 'return': return play('pick', 0.75, 0.44);
+      case 'grab':
       case 'lift': return play('lift', note, 0.52);
       case 'start': return play('lift', 1.12);
       case 'land': return play('pop2', 1.14 * note, 0.48);

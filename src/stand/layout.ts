@@ -41,6 +41,29 @@ export function standLayout(width: number, height: number) {
 export type Layout = ReturnType<typeof standLayout>;
 type Bowl = Layout['bowl'];
 
+type Finger = { absoluteX: number; absoluteY: number };
+export type Pickup = Finger & Point;
+export const dragDistance = 6;
+
+// Pan recognizers can reset translation when they activate. Measure travel
+// from the actual touch-down instead, including a quick swipe's first move.
+export function carriedFruit(slot: Seat, down: Pickup, finger: Finger) {
+  'worklet';
+  const dx = finger.absoluteX - down.absoluteX;
+  const dy = finger.absoluteY - down.absoluteY;
+  const distance = Math.hypot(dx, dy);
+  const px = slot.x + down.x - slot.size / 2 + dx;
+  const py = slot.y + down.y - slot.size / 2 + dy;
+  // Follow the original grip, then centre the fruit above the fingertip so
+  // a thumb on its edge doesn't cause a jump and its face stays visible.
+  const lift = Math.min(1, distance / slot.size);
+  return {
+    px, py, distance,
+    x: slot.x + dx + (down.x - slot.size / 2) * lift,
+    y: slot.y + dy + (down.y - slot.size * 0.81) * lift,
+  };
+}
+
 /** Nest the middle fruit a little higher to keep all three faces visible. */
 export function inBowl(bowl: Bowl, index: number, count: number): Seat {
   const step = index - (count - 1) / 2;
@@ -58,6 +81,12 @@ export function canDrop(bowl: Bowl, x: number, y: number) {
   return Math.abs(x - (bowl.x + bowl.width * 0.5)) <= bowl.width * 0.62 &&
     y >= bowl.y - bowl.width * 0.13 &&
     y <= bowl.bottom + bowl.width * 0.16;
+}
+
+/** Catch both the fingertip and the raised fruit when it covers the rim. */
+export function canCatch(bowl: Bowl, point: ReturnType<typeof carriedFruit>) {
+  'worklet';
+  return canDrop(bowl, point.px, point.py) || canDrop(bowl, point.x, point.y);
 }
 
 export function pressedFruit(bowl: Bowl, ids: number[], x: number, y: number) {

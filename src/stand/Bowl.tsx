@@ -1,7 +1,7 @@
 import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, withTiming } from 'react-native-reanimated';
 import { Sprite } from '../ui/Art';
-import { back, contact, empty, glint, napkin, shelf, smallGlint, smiling, waiting } from './art';
+import { back, contact, empty, glint, halo, napkin, shelf, smallGlint, smiling, waiting } from './art';
 import type { Layout } from './layout';
 import { bounce, invite, type StandEffect, type StandMotion } from './motion';
 
@@ -43,9 +43,13 @@ export function bowlTarget({ x, y, width }: Layout['bowl']) {
 
 export function Counter({ layout, motion, selected, guide, onEffect }: CounterProps) {
   const { bowl, shelves } = layout;
-  const { reduced, idle, wave, impact, hover } = motion;
+  const { reduced, idle, wave, impact, hover, drag } = motion;
   const { x, y, width: w, height: h } = bowl;
   const busy = selected.length > 0;
+  const room = selected.length < 3;
+  const highlight = useAnimatedStyle(() => ({
+    opacity: Math.max(room && drag.value.id !== -1 ? 0.6 : 0, hover.value),
+  }));
   const face = useAnimatedStyle(() => ({
     opacity: hover.value > 0.55 ? 1 : 0,
   }));
@@ -82,6 +86,9 @@ export function Counter({ layout, motion, selected, guide, onEffect }: CounterPr
         </View>
       </View>
       <Animated.View pointerEvents="none" style={[s.float, bowlBox, bowlMotion]}>
+        <Animated.View style={[s.float, { left: -w * 0.095, top: -w * 0.08 }, highlight]}>
+          <Sprite xml={halo} width={w * 1.19} height={w * 0.75} />
+        </Animated.View>
         <Sprite xml={back} width={w} height={h} />
       </Animated.View>
       <Twinkle motion={motion} size={w * 0.116} left={x - w * 0.086} top={y + w * 0.056} />

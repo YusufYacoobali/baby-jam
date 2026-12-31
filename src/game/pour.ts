@@ -30,12 +30,26 @@ export function newPour() {
     previousStart: -1000, flowStarted: -1000, flowStopped: -1000,
     // A manual pause only re-arms motion after returning to the resting pose.
     tilting: false, blocked: false, neutralFor: 0, tippedFor: 0,
+    uprightFor: 0, stopOnLift: false,
     sequence: 0, lastReading: -1, baseX: 0, baseY: 0, baseZ: 0,
     gx: 0, gy: 0, gz: 0,
   };
 }
 
 export type PourState = ReturnType<typeof newPour>;
+
+const uprightHold = 175;
+const sideExit = 0.24;
+
+// Portrait gravity points down the screen (-Y) on iOS and Android. Let
+// players rest at a 16° viewing angle with up to 9° of sideways lean. The
+// wider exit thresholds (18° and 14°) keep a small wobble near the edge
+// of the rest zone from restarting a stopped pour.
+function upright(state: PourState, resting: boolean) {
+  'worklet';
+  return state.gy < -0.85 && Math.abs(state.gx) < (resting ? sideExit : 0.16)
+    && Math.abs(state.gz) < (resting ? 0.31 : 0.275);
+}
 
 export function setFlow(state: PourState, running: boolean) {
   'worklet';
@@ -49,6 +63,7 @@ export function setFlow(state: PourState, running: boolean) {
   }
   state.change = state.time;
   state.tilting = false;
+  state.stopOnLift = running && state.lastReading >= 0 && !upright(state, state.uprightFor >= uprightHold);
   state.strength = 1;
   state.blocked = !running;
   state.tippedFor = 0;
@@ -120,6 +135,9 @@ function steer(state: PourState, dt: number, sample: Gravity) {
         state.baseY = state.gy = y / length;
         state.baseZ = state.gz = z / length;
         state.blocked = false;
+        state.neutralFor = state.tippedFor = state.uprightFor = 0;
+        // A tap can arrive before the motion sensor finishes starting.
+        state.stopOnLift = state.running && !upright(state, false);
       } else {
         const a = 1 - Math.exp(-(state.time - state.lastReading) / 62);
         state.gx += (x / length - state.gx) * a;
@@ -143,20 +161,46 @@ function steer(state: PourState, dt: number, sample: Gravity) {
     state.strength = 1;
     return;
   }
+  if (state.running && !upright(state, true)) state.stopOnLift = true;
+  if (upright(state, state.uprightFor >= uprightHold)) {
+    state.uprightFor += dt;
+    state.tippedFor = state.neutralFor = 0;
+    // A quick rock through centre should steer continuously. A tap made
+    // while already upright must still work as a hands-free control.
+    if (state.uprightFor >= uprightHold) {
+      if (state.tilting || state.stopOnLift) setFlow(state, false);
+      state.blocked = false;
+      // Follow the lift toward vertical only. This prevents re-starts from
+      // a little wobble near the boundary, while making the original slant
+      // a fresh forward tip once the phone has been raised.
+      if (state.uprightFor - dt < uprightHold || Math.abs(state.gz) < Math.abs(state.baseZ)) {
+        state.baseX = 0;
+        state.baseY = state.gy;
+        state.baseZ = state.gz;
+      }
+    }
+    state.aim = 0;
+    return;
+  }
+  state.uprightFor = 0;
   const dx = state.gx - state.baseX;
-  const tip = Math.hypot(dx, state.gy - state.baseY, state.gz - state.baseZ);
-  // Chord lengths of 0.15 and 0.085 are about 8.6° and 4.9°. A short
-  // neutral grace period lets a child rock through centre without stutter.
-  state.neutralFor = tip < 0.085 ? state.neutralFor + dt : 0;
+  // Near portrait, do not add a small hand lean to a small pitch change.
+  const sideways = state.baseY < -0.9 && Math.abs(state.gx) < sideExit ? 0 : dx;
+  const tip = Math.hypot(sideways, state.gy - state.baseY, state.gz - state.baseZ);
+  // Raising a centred phone toward vertical is a brake, even if the
+  // initial resting angle was flat. Keep steering available on either side.
+  const lifting = Math.abs(state.gx) < 0.16 && state.gy < state.baseY - 0.03;
+  const resting = tip < 0.085 || lifting;
+  state.neutralFor = resting ? state.neutralFor + dt : 0;
   if (state.neutralFor > 185) {
     if (state.tilting) setFlow(state, false);
     state.blocked = false;
   }
-  state.tippedFor = tip > 0.15 && !state.blocked ? state.tippedFor + dt : 0;
+  state.tippedFor = tip > 0.15 && !resting && !state.blocked ? state.tippedFor + dt : 0;
   if (!state.running && state.tippedFor >= 45) {
     state.tilting = setFlow(state, true);
   }
-  // A tapped jar stays open. The player can still steer it by tilting.
+  // A tapped jar can still be steered before the player raises the phone.
   state.aim = state.running ? Math.sign(dx) * Math.min(1, Math.max(0, (Math.abs(dx) - 0.035) / 0.29)) : 0;
   if (state.tilting) state.strength = Math.min(1, 0.38 + 2.25 * tip);
 }

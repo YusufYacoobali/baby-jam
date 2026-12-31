@@ -1,13 +1,9 @@
 import { useEffect, useRef } from 'react';
-import { Platform, type GestureResponderEvent } from 'react-native';
-import { usePanGesture } from 'react-native-gesture-handler';
+import { PointerType, usePanGesture, type PanGestureActiveEvent } from 'react-native-gesture-handler';
 import { Easing, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
-import { bumpedFruit, canDrop, inBowl, type Layout } from './layout';
+import { bumpedFruit, canCatch, carriedFruit, dragDistance, inBowl, type Layout, type Pickup } from './layout';
 import { bounce, invite, released, snap, type StandEffect, type StandMotion } from './motion';
-import { acceptsWebClick, type WebClick } from './tap';
-
-const web = Platform.OS === 'web';
 
 export type FruitProps = {
   id: number;
@@ -87,96 +83,7 @@ export function useFruitMotion({ layout, id, selected, onFruit, onEffect, motion
 
   const over = useSharedValue(false);
   const lastBump = useSharedValue({ id: -1, when: 0, direction: 0 });
-  const handled = useSharedValue(false);
-  const nativeDragEnd = useSharedValue(0);
-  const pan = usePanGesture({
-    minDistance: 12,
-    maxPointers: 1,
-    shouldCancelWhenOutside: false,
-    activeCursor: 'grabbing',
-    onBegin: () => {
-      'worklet';
-      idle.value = 0;
-      handled.value = false;
-      nativeDragEnd.value = 0;
-      if (!reduced) press.value = withTiming(0.9, { duration: 62 });
-    },
-    onActivate: event => {
-      'worklet';
-      handled.value = true;
-      if (picked || drag.value.id !== -1) return;
-      press.value = 0;
-      flight.value = 1;
-      scale.value = withSpring(reduced ? 1 : 1.1, snap);
-      x.value = origin.left + event.x;
-      y.value = origin.top + event.y - size * 0.21;
-      drag.value = { id, x: x.value, y: y.value };
-      if (onEffect) scheduleOnRN(onEffect, 'lift', id);
-    },
-    onUpdate: event => {
-      'worklet';
-      if (drag.value.id !== id) return;
-      const px = origin.left + event.x;
-      const py = origin.top + event.y;
-      x.value = px;
-      y.value = py - size * 0.21;
-      drag.value = { id, x: px, y: y.value };
-      const speed = Number.isFinite(event.velocityX) ? event.velocityX : 0;
-      if (!reduced) tilt.value = -5 + Math.max(-1, Math.min(1, speed / 1200)) * 15;
-      const inside = !full && canDrop(bowl, px, py);
-      if (over.value !== inside) {
-        over.value = inside;
-        hover.value = withTiming(inside ? 1 : 0, { duration: 105 });
-      }
-      const other = bumpedFruit(slots, selected, id, px, y.value);
-      const last = lastBump.value;
-      const now = Date.now();
-      const direction = Math.sign(speed);
-      const reversed = Math.abs(speed) > 220 && direction * last.direction < 0;
-      if (other !== -1 && now - last.when > 155 && (other !== last.id || reversed)) {
-        lastBump.value = { id: other, when: now, direction };
-        if (!reduced) {
-          bumped.value = other;
-          bounce(kick, slots[other].x > px ? 1 : -1);
-        }
-        if (onEffect) scheduleOnRN(onEffect, 'bonk', other);
-      } else if (other === -1 && last.id !== -1) {
-        lastBump.value = { ...last, id: -1 };
-      }
-    },
-    onDeactivate: event => {
-      'worklet';
-      if (!web) nativeDragEnd.value = Date.now();
-      if (drag.value.id !== id) return;
-      drag.value = released;
-      over.value = false;
-      hover.value = withTiming(0, { duration: 120 });
-      const nearBowl = canDrop(bowl, origin.left + event.x, origin.top + event.y);
-      const accepted = !event.canceled && nearBowl && !full;
-      dropDepth.value = accepted ? Math.max(0, y.value - bowl.rimY) : -1;
-
-      // On an accepted drop the selection effect takes over. The delayed
-      // return also covers simultaneous touches racing for the last place.
-      const wait = accepted ? 200 : 0;
-      x.value = withDelay(wait, withSpring(slot.x, snap));
-      y.value = withDelay(wait, withSpring(slot.y, { ...snap, damping: 24 }, finished => {
-        if (finished) dropDepth.value = -1;
-      }));
-      tilt.value = withDelay(wait, withSpring(slot.tilt, snap));
-      scale.value = withDelay(wait, withSpring(1, snap));
-      if (accepted) {
-        scheduleOnRN(onFruit, id);
-      } else if (full && nearBowl && !event.canceled) {
-        if (!reduced) bounce(impact);
-        if (onEffect) scheduleOnRN(onEffect, 'full', id);
-      }
-    },
-    onFinalize: () => {
-      'worklet';
-      invite(idle, reduced);
-      press.value = withSpring(0, snap);
-    },
-  });
+  const grip = useSharedValue<Pickup | null>(null);
 
   function select() {
     if (drag.value.id !== -1) return;
@@ -191,24 +98,125 @@ export function useFruitMotion({ layout, id, selected, onFruit, onEffect, motion
     onFruit(id);
   }
 
-  function tap(event: GestureResponderEvent) {
-    if (web) {
-      const click = event.nativeEvent as typeof event.nativeEvent & WebClick;
-      if (!acceptsWebClick(click, handled.value)) return;
-    } else if (Date.now() - nativeDragEnd.value < 300) return;
-    select();
+  function move(event: PanGestureActiveEvent) {
+    'worklet';
+    if (!grip.value || picked || (drag.value.id !== -1 && drag.value.id !== id)) return;
+    const point = carriedFruit(slot, grip.value, event);
+    if (drag.value.id !== id) {
+      if (point.distance < dragDistance) return;
+      press.value = 0;
+      flight.value = 1;
+      dropDepth.value = -1;
+      scale.value = withSpring(reduced ? 1 : 1.12, snap);
+      if (onEffect) scheduleOnRN(onEffect, 'grab', id);
+    }
+    x.value = point.x;
+    y.value = point.y;
+    drag.value = { id, x: point.x, y: point.y };
+    const speed = Number.isFinite(event.velocityX) ? event.velocityX : 0;
+    if (!reduced) tilt.value += (-4 + Math.max(-1, Math.min(1, speed / 1200)) * 17 - tilt.value) * 0.36;
+    const inside = !full && canCatch(bowl, point);
+    if (over.value !== inside) {
+      over.value = inside;
+      hover.value = withTiming(inside ? 1 : 0, { duration: 105 });
+    }
+    const other = bumpedFruit(slots, selected, id, point.x, point.y);
+    const last = lastBump.value;
+    const now = Date.now();
+    const direction = Math.sign(speed);
+    const reversed = Math.abs(speed) > 220 && direction * last.direction < 0;
+    if (other !== -1 && now - last.when > 155 && (other !== last.id || reversed)) {
+      lastBump.value = { id: other, when: now, direction };
+      if (!reduced) {
+        bumped.value = other;
+        bounce(kick, slots[other].x > point.x ? 1 : -1);
+      }
+      if (onEffect) scheduleOnRN(onEffect, 'bonk', other);
+    } else if (other === -1 && last.id !== -1) {
+      lastBump.value = { ...last, id: -1 };
+    }
   }
 
-  // RN Web waits for a synthetic click. Mobile browsers can omit that click
-  // on the first tap after a drag, but always deliver the finger release.
-  function touchEnd() {
-    if (handled.value) return;
-    handled.value = true;
-    select();
+  function release(finger?: { absoluteX: number; absoluteY: number }) {
+    'worklet';
+    const down = grip.value;
+    if (!down) return;
+    grip.value = null;
+    const point = finger && carriedFruit(slot, down, finger);
+    const held = drag.value.id === id;
+    if (!held) {
+      if (!point || drag.value.id !== -1) return;
+      if (point.distance < dragDistance) {
+        scheduleOnRN(select);
+        return;
+      }
+      // A very fast swipe can arrive as down → up without a MOVE frame.
+      if (picked || !canCatch(bowl, point)) return;
+    }
+    drag.value = released;
+    over.value = false;
+    hover.value = withTiming(0, { duration: 120 });
+    const nearBowl = point && canCatch(bowl, point);
+    const accepted = nearBowl && !full;
+    if (accepted) {
+      x.value = point.x;
+      y.value = point.y;
+    }
+    dropDepth.value = accepted ? Math.max(0, y.value - bowl.rimY) : -1;
+
+    // Let the selection effect take over on a hit. The return also covers
+    // simultaneous releases racing for the last place.
+    const wait = accepted ? 200 : 0;
+    x.value = withDelay(wait, withSpring(slot.x, snap));
+    y.value = withDelay(wait, withSpring(slot.y, { ...snap, damping: 24 }, finished => {
+      if (finished) dropDepth.value = -1;
+    }));
+    tilt.value = withDelay(wait, withSpring(slot.tilt, snap));
+    scale.value = withDelay(wait, withSpring(1, snap));
+    if (accepted) {
+      scheduleOnRN(onFruit, id);
+    } else if (full && nearBowl) {
+      if (!reduced) bounce(impact);
+      if (onEffect) scheduleOnRN(onEffect, 'full', id);
+    }
   }
+
+  // One detector owns both taps and drags. Its target stays on the shelf
+  // while the animated illustration follows the original finger.
+  const pan = usePanGesture({
+    minDistance: 0,
+    maxPointers: 1,
+    shouldCancelWhenOutside: false,
+    activeCursor: 'grabbing',
+    onBegin: event => {
+      'worklet';
+      if (drag.value.id !== -1 || event.numberOfPointers > 1) return;
+      // On web the accessible button sends a click for Enter and Space.
+      if (event.pointerType === PointerType.KEY) return;
+      const { x, y, absoluteX, absoluteY } = event;
+      grip.value = { x, y, absoluteX, absoluteY };
+      idle.value = 0;
+      if (!reduced) press.value = withTiming(0.9, { duration: 62 });
+    },
+    onActivate: move,
+    onUpdate: move,
+    // A stationary tap may finish before a native pan activates. Read UP
+    // directly so it also supplies the true release point on fast drags.
+    onTouchesUp: event => {
+      'worklet';
+      release(event.changedTouches[0]);
+    },
+    onTouchesCancel: () => { 'worklet'; release(); },
+    onFinalize: event => {
+      'worklet';
+      release(event.canceled ? undefined : event);
+      invite(idle, reduced);
+      press.value = withSpring(0, snap);
+    },
+  });
 
   return {
-    origin, slot, goal, picked, full, pan, tap, touchEnd: web ? touchEnd : undefined,
+    origin, slot, goal, picked, full, pan, select,
     x, y, scale, tilt, press, flight, lift, shimmer, dropDepth, overLip,
   };
 }

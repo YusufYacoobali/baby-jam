@@ -23,12 +23,21 @@ python3 scripts/smoke_kitchen.py --full
 python3 scripts/smoke_audio.py
 ```
 
-- **Touch** uses browser touch input and a controlled clock. It tests a second finger during a drag, a hold through the zoom, a lemon rub, swirling, 30 seconds of active mashing, pausing a 20-second pour, landing in the matching silhouette, naming and stamping a jar, feeding, painting, cleaning, bouncing, returning from the pantry and editing a label. `--compact` uses 320 × 548 and reduced motion.
-- **Tilt** uses synthetic device orientation events in Chromium. It checks the bowl reaches the first row of pixels above a 59-point safe area, the controls remain below it, rocking through centre keeps a continuous stream, and returning to the resting pose pauses before tipping forward. Physical sensor response still needs a phone.
+- **Touch** uses browser touch input and a controlled clock. It tracks the fruit under the finger before release, checks missed and cancelled drops, then tries a second finger while carrying a lemon over a strawberry. It also covers the first hold through the zoom, swirling, 30 seconds of active mashing, pausing a 20-second pour, the matching silhouette, labelling, all three Toast activities and remixing. `--compact` uses 320 × 548 and reduced motion.
+- **Tilt** uses synthetic device orientation events in Chromium. It checks the top safe area, continuous steering in both directions and lifting from a slanted starting pose to upright. While upright, fresh sensor readings must leave the fill level unchanged, the ribbon gone and the pour audio paused. A fresh tilt should resume the stream once. Physical sensor response still needs a phone.
 - **Kitchen** uses the public controls, including keyboard activation. It makes chunky and silky Pink Lemonade, checks the grape hint, then makes Disco Punch. `--full` adds the remaining 39 flavours, checks every recipe’s position, reloads and shuffles the crown. It takes at least 36 minutes in real time.
 - **Audio** observes browser media playback, tests mute, the room loop, backgrounding and interruptions, simulates failed storage reads and writes, and checks a replay leaves the jar count unchanged.
 
 Pass `--snapshots <directory>` to save screenshots or `--build <directory>` for a different static export. Keep captures outside the source tree. A controlled clock tests timing logic and cannot measure phone frame rate.
+
+## Preview the controls in Expo Go
+
+Run `npm run preview:controls` in a development checkout and scan the QR code. This preview uses an empty in-memory collection. Only the mash step is skipped. The release game still requires 30 seconds of active mashing.
+
+1. Grab a fruit near its edge and drag slowly across both shelves. The face should stay visible above your finger. Pull back and let go outside the bowl to return it. Drop fruit at the rim and on the bowl's face. Try a fourth fruit, then tap an empty shelf spot to make room.
+2. Tap the bowl while holding the phone at a comfortable slant. Tip to one side and rock through centre. Bring the top edge up until the screen is nearly vertical. The last bit of jam should fall into the glass and the sound should stop. Hold that angle and check the level stays still. Tip forward to restart.
+3. Use the back arrow to return to your fruit. Tap the bowl again. Start the pour by tapping the glass with the phone slanted and check that lifting upright also stops this pour. Tap the glass again while upright to pour by hand.
+4. Stop Metro and run `npm start` to play normally. Check the original collection is intact and tapping the bowl starts a mash.
 
 ## Preview the coronation in Expo Go
 
@@ -50,7 +59,7 @@ Use an installed release build on an iPhone and an older Android phone. Note the
 | Pick and return | Drag slowly, reverse near a neighbour, drop at the rim, then tap the empty spot. A fourth fruit cannot replace another. Touching the bowl with a second finger during a drag doesn't start a mash. |
 | First press | Hold a fruit through the zoom for about 0.4 seconds. It bursts with one soft haptic on supported phones. A quick lift leaves a smaller dent. |
 | Swirl | Rub or tap each fruit. Wait briefly with hands off and check the golden ring pauses. Continue mashing for 30 seconds. Pour chunky jam or stir away the last pieces and pop bubbles. The last mash stroke can't start pouring. |
-| Tilt | Check the bowl continues behind the camera cutout and the back and sound buttons stay clear. Hold still, then tilt the phone about 15–20° to either side. Rock through centre. The ribbon follows both ways without bubbles. Return to the starting pose to pause. Tip forward to resume. |
+| Tilt | Check the bowl continues behind the camera cutout and the back and sound buttons stay clear. Hold still, then tilt the phone about 15–20° to either side. Rock through centre. The ribbon follows both ways without bubbles. Hold upright to stop, then tip forward to resume. Raising a still phone from a slant to upright should never start a pour. |
 | Touch | Leave the phone flat. Tap the jar to pour, drag the stream sideways, then lift after a hold. Tap to resume. The lid clicks once after about 20 seconds of flow. Try a manual pause while tilted. The jar should wait for another tap or a return to centre followed by a fresh tilt. |
 | Reward | Make a new jam and repeat it. Feel the small windup and the strong hit when the star lands. New discoveries have a second, lighter pulse. The kitchen should settle within a second and the name should remain readable. Check for a repeat jar number and a crown on the final discovery. Start labeling or switch apps early to cancel any remaining pulses. Reduce Motion keeps the badge still, without shake or confetti. |
 | Shelf reveal | Make Pink Lemonade (strawberry and lemon, spot 10), Pixie Punch (grape, lemon and pear, 41), then Peach Sorbet (peach and pear, 18). After each star, watch the shelf scroll to the matching question mark. The jar should land in the left, middle and right columns respectively. Feel a soft lift, a firm hit when it lands and a tick as the count rises once. Watch the colour fill the silhouette from the bottom. Check the crown appears at 41. Repeat recipes and edited jars never fly again. |
