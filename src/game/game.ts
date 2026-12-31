@@ -194,7 +194,7 @@ export function play(state: Game, action: Action): Game {
     case 'edit':
       return state.screen === 'taste' ? { ...state, screen: 'label', fresh: false } : state;
     // The jar is already saved. Only the presentation is transient. A child
-    // who starts decorating during the star gets the flight on the way to Toast.
+    // who starts decorating during the reveal gets the flight on the way to Toast.
     case 'showDiscovery':
       return state.screen === 'label' && state.discovery === 'pending'
         ? { ...state, discovery: 'show' } : state;

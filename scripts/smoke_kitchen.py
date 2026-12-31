@@ -101,6 +101,7 @@ def play(page, full, snapshots):
         press('Pour jam')
         press('Resume pouring')
         expect(control('Taste jam')).to_be_visible(timeout=45000)
+        expect(control('Write on jar').get_by_text(name, exact=True)).to_be_visible()
         press('Taste jam')
         if key not in jars and len(jars) == len(expected) - 1:
             crown = page.get_by_test_id('coronation')
@@ -110,7 +111,7 @@ def play(page, full, snapshots):
                 expect(page.get_by_test_id('jam-champ')).to_have_css('opacity', '1')
                 photograph('jam-champ')
             expect(crown).to_have_count(0)
-        expect(page.get_by_text(name, exact=True)).to_be_visible()
+        expect(control('Mix ' + name + ' again').get_by_text(name, exact=True)).to_be_visible()
         press('Feed Toast ' + name)
         jars[key] = jars.get(key, 0) + 1
         textures[key] = 'silky' if batch == 2 else 'chunky'

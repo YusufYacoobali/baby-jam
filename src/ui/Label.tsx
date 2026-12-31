@@ -6,12 +6,13 @@ import { pourLayout } from '../game/pour';
 import { ink, Jar, paper, Sprite } from './Art';
 import { Discovery } from './Discovery';
 import { discoveryLayers, flightEnd, flightRest } from './flightMotion';
-import { JamCelebration, useJamCelebration } from './JamCelebration';
+import { LidGleam, useJamCelebration } from './JamCelebration';
 import { Arrival, Glint, Shadow, Toy } from './Motion';
 import { StarBurst } from './StarBurst';
 import type { ScreenProps } from './Rack';
 import { fittedName, labelLayout } from './layout';
 import { check } from './pantryArt';
+import { jarLanding } from './rewardMotion';
 import { nextArt, pencilArt, stickerArt } from './stickers';
 
 type Props = Omit<ScreenProps, 'game'> & {
@@ -31,7 +32,7 @@ export function Label({ game, layout: { w }, feedback, dispatch, height, reveal 
   const grow = from.jar / jar;
   const reduced = useReducedMotion();
   const discover = useCallback(() => dispatch({ type: 'showDiscovery' }), [dispatch]);
-  const celebration = useJamCelebration(game, feedback, reveal, discover);
+  const { award, dismiss } = useJamCelebration(game, feedback, reveal, discover);
   const flight = useSharedValue(0);
   const flying = showingDiscovery(game);
   const crowning = showingCoronation(game);
@@ -70,9 +71,19 @@ export function Label({ game, layout: { w }, feedback, dispatch, height, reveal 
       { scaleX: 1 + 0.07 * rubber.value }, { scaleY: 1 - 0.09 * rubber.value },
     ],
   }));
+  const animateLanding = !!award && !reduced;
+  const landing = useAnimatedStyle(() => {
+    const pose = jarLanding(animateLanding ? reveal.value : 0);
+    return {
+      transform: [
+        { translateY: pose.y * jar }, { rotate: pose.angle + 'deg' },
+        { scaleX: pose.scaleX }, { scaleY: pose.scaleY },
+      ],
+    };
+  });
   const stamp = (index: number) => {
     if (flying) return;
-    celebration.dismiss();
+    dismiss();
     setSticker(index);
     feedback('pick', index);
     if (!reduced) {
@@ -82,14 +93,14 @@ export function Label({ game, layout: { w }, feedback, dispatch, height, reveal 
   };
   const edit = () => {
     if (flying) return;
-    celebration.dismiss();
+    dismiss();
     feedback('lift');
     setEditing(true);
   };
   const done = () => { setName(label.name); setEditing(false); stamp(sticker); };
   const seal = () => {
     if (flying) return;
-    celebration.dismiss();
+    dismiss();
     feedback('land', sticker);
     dispatch({ type: 'label', label });
   };
@@ -102,12 +113,22 @@ export function Label({ game, layout: { w }, feedback, dispatch, height, reveal 
       <View pointerEvents={flying ? 'none' : 'auto'} aria-hidden={flying}
         importantForAccessibility={flying ? 'no-hide-descendants' : 'auto'}
         style={[StyleSheet.absoluteFill, s.center]}>
+        {!flying && award && (
+          <View pointerEvents="none" role="status" aria-live="polite" accessibilityLabel={award.message}
+            style={StyleSheet.absoluteFill}>
+            {!reduced && <StarBurst clock={reveal} width={w} height={height} centerY={centerY} tier={award.tier} />}
+          </View>
+        )}
         <Animated.View style={[{ position: 'absolute', top: centerY - jar / 2 }, motion, onCounter]}>
+          <Shadow width={jar * 0.91} />
           <Toy disabled={flying} accessibilityLabel="Write on jar" onPress={edit}>
-            <Animated.View style={celebration.jarMotion}>
-              <Shadow width={jar * 0.91} />
-              <Jar size={jar} recipe={recipe} texture={save.textures[recipe.key]} label={label} />
-              {!celebration.badge && !flying && <>
+            <Animated.View style={landing}>
+              <Jar size={jar} recipe={recipe} texture={save.textures[recipe.key]} label={label} showFlavor />
+              {!flying && animateLanding && <>
+                <LidGleam clock={reveal} jar={jar} />
+                {award.tier > 0 && <LidGleam clock={reveal} jar={jar} trail />}
+              </>}
+              {!flying && <>
                 <Glint size={jar * 0.143} style={{ top: jar * 0.09, left: -jar * 0.041 }} />
                 <Glint color="#fffbd6" delay={220} size={jar * 0.092} style={{ top: jar * 0.23, left: -jar * 0.07 }} />
                 <Glint delay={535} size={jar * 0.135} style={{ top: jar * 0.64, right: -jar * 0.04 }} />
@@ -115,12 +136,6 @@ export function Label({ game, layout: { w }, feedback, dispatch, height, reveal 
             </Animated.View>
           </Toy>
         </Animated.View>
-        {!flying && celebration.badge && !reduced && (
-          <StarBurst clock={reveal} width={w} height={height} centerY={centerY} tier={celebration.badge.tier} />
-        )}
-        {!flying && celebration.badge && (
-          <JamCelebration {...celebration.badge} width={Math.min(w * 0.955, height * 0.54)} centerY={centerY} />
-        )}
         <Animated.View pointerEvents="box-none" style={[StyleSheet.absoluteFill, s.center, controls]}>
           <Arrival delay={delay} style={{ position: 'absolute', top: height * 0.562 - field / 2 }}>
             <Toy disabled={flying} accessibilityLabel="Name your jam" accessibilityHint="Add an optional name to the jar" onPress={edit}

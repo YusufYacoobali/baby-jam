@@ -297,12 +297,26 @@ def play(page, origin, snapshots, tilt=False):
         if page.get_by_label('Taste jam', exact=True).count():
             break
         step(1, 120)
-    see('Congrats! Pink Lemonade. New jam!')
+    announcement = 'Pink Lemonade. New jam!'
+    see(announcement)
     calm = page.evaluate("matchMedia('(prefers-reduced-motion: reduce)').matches")
     assert count('reward') == 0
     advance(600)
     assert count('reward') == (0 if calm else 1)
-    photo('09-congrats')
+    # Inspect the actual image during the impact, before decorating or flight.
+    jar_button = page.get_by_label('Write on jar', exact=True)
+    assert jar_button.is_visible()
+    assert jar_button.get_by_text('Pink Lemonade', exact=True).is_visible()
+    assert jar_button.locator('img').evaluate_all("""images => images.some(img =>
+        img.complete && img.naturalWidth && img.getBoundingClientRect().width > innerWidth * .5
+    )"""), 'The finished jar must be prominent during the celebration'
+    assert not page.locator('img[src*="/congrats."]').count(), 'The old sticker covers the jar'
+    burst = page.locator('canvas:visible').evaluate_all("""layers => layers.some(c =>
+        c.getContext('2d').getImageData(0, 0, c.width, c.height).data.some((v, i) => i % 4 === 3 && v > 0)
+    )""")
+    assert burst == (not calm), 'Only full motion should draw the celebration burst'
+    photo('09-jar')
+    print('PASS  The finished jar stays visible and the burst respects reduced motion')
     assert collection() == {'04': 1}, 'The jar should already be saved'
     discovery = 'Pink Lemonade added to My jams. 1 of 41.'
     spot = page.get_by_test_id('pantry-slot-9')  # fixed row four, left column
@@ -310,8 +324,8 @@ def play(page, origin, snapshots, tilt=False):
     # motion or touch only, decorate early and check the reveal on leaving.
     follow_flight = tilt and not calm
     if follow_flight:
-        step(25, 100)
         see(discovery)
+        assert not page.get_by_label(announcement, exact=True).count()
         step(3, 100)
         moving = spot.bounding_box()
         step(5, 100)
@@ -331,7 +345,7 @@ def play(page, origin, snapshots, tilt=False):
         assert not page.get_by_label(discovery, exact=True).count()
         assert collection() == {'04': 1}
     press(point('Rainbow sticker'))
-    assert not page.get_by_label('Congrats! Pink Lemonade. New jam!', exact=True).count()
+    assert not page.get_by_label(announcement, exact=True).count()
     assert page.locator('canvas').count() == 0
     photo('09-label')
     press(point('Name your jam'))
@@ -339,6 +353,8 @@ def play(page, origin, snapshots, tilt=False):
     page.get_by_label('Jar name', exact=True).fill('Berry Sky')
     press(point('Done naming'))
     advance(500)
+    assert jar_button.get_by_text('Berry Sky', exact=True).is_visible()
+    assert not jar_button.get_by_text('Pink Lemonade', exact=True).count()
     photo('10-rainbow')
     press(point('Taste jam'))
     if not follow_flight:
@@ -417,7 +433,7 @@ def play(page, origin, snapshots, tilt=False):
     assert count('boing') == boings + 2 and count('slurp') == 1
     press(point('Edit jar label'))
     advance(450)
-    assert not page.locator('[aria-label^="Congrats!"]').count()
+    assert not page.get_by_label(announcement, exact=True).count()
     assert count('reward') == (0 if calm else 1)
     press(point('Bunny sticker'))
     press(point('Taste jam'))

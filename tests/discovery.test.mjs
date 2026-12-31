@@ -69,7 +69,7 @@ test('remaking an older jar updates quick access while keeping its slot and labe
   assert.equal(play(shelf, { type: 'taste', key: '345' }).recipe, recipes[40]);
 });
 
-test('decorating before the star finishes saves the custom flight before going to Toast', () => {
+test('decorating before the jar reveal finishes saves the custom flight before going to Toast', () => {
   const batch = make(initialGame(readSave(null)), recipes[3], true);
   const key = batch.recipe.key;
   for (const action of [decorate, { type: 'skipLabel' }]) {

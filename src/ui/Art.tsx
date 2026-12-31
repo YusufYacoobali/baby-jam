@@ -36,12 +36,25 @@ export function Plank({ width }: { width: number }) {
   return <Sprite xml={plank} width={width} height={width * 62 / 600} />;
 }
 
-export const Jar = memo(function Jar({ recipe, size, texture = 'chunky', label }: {
-  recipe?: Recipe; size: number; texture?: Texture; label?: JarLabel;
+export const Jar = memo(function Jar({ recipe, size, texture = 'chunky', label, showFlavor }: {
+  recipe?: Recipe; size: number; texture?: Texture; label?: JarLabel; showFlavor?: boolean;
 }) {
-  const custom = !!(label?.sticker || label?.name);
-  const art = useMemo(() => jarArt(recipe, texture, custom), [recipe, texture, custom]);
-  if (!recipe || !custom || !label) return <Sprite xml={art} width={size} />;
+  const style = label?.sticker || label?.name ? 'custom' : showFlavor ? 'flavor' : 'fruit';
+  const art = useMemo(() => jarArt(recipe, texture, style), [recipe, texture, style]);
+  if (recipe && style === 'flavor') {
+    return (
+      <View pointerEvents="none" style={{ width: size, height: size }}>
+        <Sprite xml={art} width={size} />
+        <Text numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1}
+          style={{ position: 'absolute', left: size * 0.19, width: size * 0.62, top: size * 0.655,
+            lineHeight: size * 0.132, textAlign: 'center', fontFamily: 'Fredoka', color: ink,
+            fontSize: fittedName(recipe.name, size * 0.615, size * 0.105), includeFontPadding: false }}>
+          {recipe.name}
+        </Text>
+      </View>
+    );
+  }
+  if (!recipe || style !== 'custom' || !label) return <Sprite xml={art} width={size} />;
   const title = size >= 145 ? label.name : '';
   const picture = stickerArt(label.sticker, recipe.ids[0]);
   // Never interpolate a player's text into SVG. Use the system font fallback

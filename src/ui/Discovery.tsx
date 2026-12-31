@@ -23,7 +23,7 @@ type Props = {
   feedback: Feedback; dispatch: Dispatch<Action>;
 };
 
-// Keep this clock independent of the star. The player can begin decorating
+// Keep this clock independent of the jar reveal. The player can begin decorating
 // early, in which case we show the finished, personalized jar on the way out.
 export function Discovery({ game, width, height, clock, feedback, dispatch }: Props) {
   const { save, recipe } = game;

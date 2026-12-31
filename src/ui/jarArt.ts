@@ -55,7 +55,16 @@ function lid(color: string) {
     line('M41 20H61M71 20H72', '#fffdf1', 5, 0.88);
 }
 
-function label(recipe?: Recipe) {
+function label(recipe?: Recipe, named = false) {
+  // The close-up leaves room below the fruit for a live line of text.
+  // Small shelf jars keep their larger, picture-only label.
+  if (named && recipe) {
+    return outline('M32 95Q100 103 168 95V156Q100 168 32 156Z', '#fffae1', 4) +
+      recipe.ids.map((id, i) => {
+        const offset = i - (recipe.ids.length - 1) / 2;
+        return stamp(fruitSVG(id, 'rest'), 100 + offset * 35, 115, 36, offset * 9);
+      }).join('');
+  }
   const paper = outline('M35 102Q99 111 165 102V152Q99 166 35 152Z', '#fffae1', 4);
   if (!recipe) return paper;
   const n = recipe.ids.length;
@@ -71,5 +80,6 @@ export const gleam = wrap(shine);
 export const lidArt = (color: string) => wrap(lid(color));
 export const jamArt = (recipe: Recipe, texture: Texture) => wrap(jam(recipe, texture));
 export const labelArt = (recipe?: Recipe) => wrap(label(recipe));
-export const jarArt = (recipe?: Recipe, texture: Texture = 'chunky', custom = false) =>
-  wrap(glass + (recipe ? jam(recipe, texture) : '') + shine + label(custom ? undefined : recipe) + lid(recipe?.color ?? '#e6b282'));
+export const jarArt = (recipe?: Recipe, texture: Texture = 'chunky', style: 'fruit' | 'flavor' | 'custom' = 'fruit') =>
+  wrap(glass + (recipe ? jam(recipe, texture) : '') + shine +
+    label(style === 'custom' ? undefined : recipe, style === 'flavor') + lid(recipe?.color ?? '#e6b282'));

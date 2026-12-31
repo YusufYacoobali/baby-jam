@@ -1,12 +1,33 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { rewardDuration, rewardImpact, rewardMotion } from '../src/ui/rewardMotion.ts';
+import { jarLanding, rewardDuration, rewardImpact, rewardMotion, rewardRebound } from '../src/ui/rewardMotion.ts';
 import { kitchenLayout } from '../src/ui/layout.ts';
 
 const rest = { x: 0, y: 0, rotation: 0, scale: 1 };
 const distance = ({ x, y }) => Math.hypot(x, y);
 
-test('the kitchen winds up, kicks once at the stamp and settles before the reward fades', () => {
+test('the jar lands on both haptic beats and is at rest for the shelf flight', () => {
+  const resting = { y: 0, angle: 0, scaleX: 1, scaleY: 1 };
+  const hit = jarLanding(rewardImpact);
+  const rebound = jarLanding(rewardRebound);
+  assert.ok(jarLanding(rewardImpact - 80).y < -0.05);
+  assert.ok(jarLanding(rewardImpact + 100).y < -0.02);
+  assert.ok(hit.scaleY < rebound.scaleY && rebound.scaleY < 1);
+  for (const pose of [hit, rebound]) {
+    assert.ok(pose.scaleX > 1);
+    // The foot of the glass sits 47% of the sprite below the centre.
+    assert.ok(Math.abs(pose.y + 0.47 * pose.scaleY - 0.47) < 1e-6);
+  }
+  for (let t = 0; t < 900; t++) {
+    const { angle, scaleX, scaleY } = jarLanding(t);
+    assert.ok(Math.abs(angle) < 3 && scaleX > 0.96 && scaleY >= 0.875);
+  }
+  for (const t of [0, 900, rewardDuration, rewardDuration + 500, -1]) {
+    assert.deepEqual(jarLanding(t), resting);
+  }
+});
+
+test('the kitchen winds up, kicks once as the jar lands and settles before the flight', () => {
   assert.equal(rewardImpact, 360);
   assert.equal(rewardDuration, 3100);
   let previous = 0;

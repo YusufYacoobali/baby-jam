@@ -11,10 +11,10 @@ test('fresh batches celebrate every recipe, crown the last discovery once and sk
     for (const id of recipe.ids) game = play(game, { type: 'burst', id });
     for (const type of ['ready', 'pour', 'collect']) game = play(game, { type });
     const award = jamAward(game);
-    assert.equal(award.title, recipe.name);
     const last = recipes.length - 1;
     assert.equal(award.tier, index < last ? 1 : index === last ? 2 : 0);
-    assert.equal(award.caption, index < last ? 'New jam!' : index === last ? 'All 41!' : 'Jar #2');
+    const caption = index < last ? 'New jam!' : index === last ? 'All 41!' : 'Jar #2';
+    assert.equal(award.message, `${recipe.name}. ${caption}`);
     const taste = play(game, { type: 'back' });
     assert.equal(jamAward(play(taste, { type: 'edit' })), null);
     game = play(taste, { type: 'back' });

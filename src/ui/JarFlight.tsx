@@ -156,7 +156,7 @@ export function JarFlight({ width, height, layout, recipe, save, clock }: Props)
       {!reduced && (
         <View style={{ position: 'absolute', top: centerY - jar / 2, left: (width - jar) / 2, width: jar, height: jar }}>
           <Animated.View style={[StyleSheet.absoluteFill, shadow]}><Shadow width={jar * 0.91} /></Animated.View>
-          <Animated.View style={takeoff}><Jar {...jarProps} size={jar} /></Animated.View>
+          <Animated.View style={takeoff}><Jar {...jarProps} size={jar} showFlavor /></Animated.View>
         </View>
       )}
       {!reduced && (

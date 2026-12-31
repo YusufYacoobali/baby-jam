@@ -12,7 +12,7 @@ type Props = {
 };
 const web = Platform.OS === 'web';
 
-// Label only mounts this layer while the award is visible and motion is
+// Label only mounts this layer behind the jar while motion is
 // enabled. Stop updating as soon as the last pieces have fluttered away.
 export function StarBurst({ clock, width, height, centerY, tier }: Props) {
   const art = starBurstArt();

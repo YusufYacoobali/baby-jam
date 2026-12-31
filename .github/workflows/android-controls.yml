@@ -13,6 +13,9 @@ on:
       - src/ui/Art.tsx
       - src/ui/Room.tsx
       - src/ui/jarArt.ts
+      - src/ui/Label.tsx
+      - src/ui/JamCelebration.tsx
+      - src/ui/rewardMotion.ts
       - src/ui/Stand.tsx
       - src/ui/Rack.tsx
       - src/mash/StartPad.tsx
@@ -50,7 +53,7 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/controls"
           "$RUNNER_TEMP/controls/bin/pip" install Pillow
           echo "$RUNNER_TEMP/controls/bin" >> "$GITHUB_PATH"
-      - name: Drag, mash, lift and lay flat
+      - name: Drag, mash, lift, lay flat and finish the jar
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
           api-level: 34

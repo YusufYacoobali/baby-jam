@@ -49,6 +49,16 @@ def ready(image):
     return sum(n for n, (r, g, b) in colors if r > 218 and 135 < g < 236 and b < 68) > 400
 
 
+def labeled(image):
+    # The close-up has a wide band of cream paper with dark lettering.
+    # Neither the pouring stream nor a tiny jar on the shelf qualifies.
+    region = image.crop((202, 625, 518, 735))
+    colors = region.getcolors(region.width * region.height)
+    paper = sum(n for n, (r, g, b) in colors if r > 243 and g > 233 and 202 < b < 245)
+    ink = sum(n for n, (r, g, b) in colors if r < 92 and g < 72 and b < 87)
+    return paper > 14000 and ink > 1700
+
+
 def check(name, box, low, high=1000000, timeout=24, extra=None):
     deadline = time.monotonic() + timeout
     while True:
@@ -143,7 +153,10 @@ def run():
     stream('12-upright-start', True)
     pose(FLAT)
     stream('13-flat-again', False)
-    print('PASS  Android drag, mash, upright pour, flat stop and resume')
+    pose(UP)
+    time.sleep(14)
+    check('14-finished-jar', (80, 275, 640, 852), 30000, timeout=120, extra=labeled)
+    print('PASS  Android drag, mash, upright pour, flat stop, resume and finished jar')
 
 
 if __name__ == '__main__':

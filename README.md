@@ -2,7 +2,7 @@
 
 Squish a strawberry and a lemon into Pink Lemonade. Bend the stream as you pour, give your jar a name, then offer Toast a spoonful and use a finger to paint with jam.
 
-![Mashing fruit, tilting to pour, earning a star and revealing a jar on the mystery shelf](docs/kitchen.jpg)
+![Mashing fruit, tilting to pour, seeing the finished jar and finding its spot on the mystery shelf](docs/kitchen.jpg)
 
 Baby Jam is a portrait cooking game for iPhone and Android. It opens straight into the kitchen. All six fruits, 41 flavours, three ways to play with Toast and the lid crown are available through play. There's no time limit, sign-in, advertising, tracking or purchase flow.
 
@@ -51,8 +51,8 @@ The [Berry Burst artwork](store/) includes the app icons and store screenshots. 
 - **Squish.** Press a fruit in the bowl. Keep holding through the zoom, rub it, or tap a few times. Try sliding down the bunch of grapes.
 - **Mash for 30 seconds.** Once the whole fruit has burst, hold, rub or keep tapping. The golden ring fills as you mash and pauses when you stop. Each wave brings more pieces. Tap the jar when the arrow appears for chunky jam, or clear the last pieces for silky jam.
 - **Lift to pour.** Hold the screen vertical for a full stream, even if it was already upright when the jar appeared. Lower the phone for a thinner stream. Lay it flat like a tray to pause. Raise it to continue from the same fill level. Rock side to side to steer. A full stream fills the jar in about 20 seconds. You can also tap the glass to start or stop, or hold and drag the stream until you lift your finger. The back arrow returns to the ready bowl.
-- **Catch your sticker.** Closing the lid saves the batch. A star jumps from the jar and lands with a thump, a quick shake and a burst of paper confetti. The sticker shows a new discovery, a repeat jar number or a crown for the final recipe. Start decorating or tasting at any time. Reduce Motion keeps the sticker still and replaces the impact with a gentle chime.
-- **Follow a new jar.** After the star, My jams scrolls to your recipe’s numbered spot. Your jar dives into the question mark, the colour rises and the count jumps. Tap the shelf to skip ahead. If you start decorating during the star, your jar takes its name and sticker along when you tap Taste. Repeat flavours skip the flight.
+- **See what you made.** Closing the lid saves the batch. Your jar pops up and lands with a thump, a quick shake and a burst of confetti. Watch the glass sparkle and look for your fruit and flavour name on the paper label. You can start decorating or tasting right away. Reduce Motion keeps the jar still and plays a gentle chime.
+- **Follow a new jar.** My jams scrolls to your recipe’s numbered spot. Your jar dives into the question mark, the colour rises and the count jumps. Tap the shelf to skip ahead. If you decorate before the flight, your jar takes its name and sticker along when you tap Taste. Repeat flavours skip the flight.
 - **Make a label.** Tap a picture, add a short name, or go straight to Taste. Use the pencil by the name on Toast’s table to change it later. Choosing the fruit picture and clearing the name restores the original label.
 - **Feed Toast.** Drag the spoon to Toast or tap for a bite. The bread takes on the jam’s colour. Try the three picture buttons above Toast in any order. Tap the spoon again for a fresh helping. Tap the name below to mix again, or choose a new fruit.
 - **Visit the pantry.** Tap the shelf at the top right. Each of the 41 recipes has a permanent spot. Single fruits fill spots 1–6, pairs 7–21 and trios 22–41. Tap a silhouette to see its fruit clue, then make the jam to reveal its name and colour. Tap a finished jar to taste it again. Each flavour keeps its count, latest texture and shared label.

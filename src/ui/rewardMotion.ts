@@ -1,10 +1,33 @@
 export const rewardImpact = 360;
+export const rewardRebound = 565;
 export const rewardDuration = 3100;
 
 function ease(t: number) {
   'worklet';
   const p = Math.max(0, Math.min(1, t));
   return p * p * (3 - 2 * p);
+}
+
+// The sealed jar rises out of the pour, lands on the main haptic beat,
+// then touches back down on the lighter beat. Keep the base on the counter
+// as the glass squashes. The flight takes over from the exact resting pose.
+export function jarLanding(timeMs: number) {
+  'worklet';
+  const t = timeMs - rewardImpact;
+  const second = rewardRebound - rewardImpact;
+  if (t <= -190 || t >= second + 260) return { y: 0, angle: 0, scaleX: 1, scaleY: 1 };
+  const rise = ease((t + 190) / 109) * (1 - ease((t + 81) / 81));
+  const hit = ease((t + 52) / 52) * (1 - ease(t / 89));
+  const hop = ease(t / 104) * (1 - ease((t - 104) / (second - 104)));
+  const after = ease((t - second + 52) / 52) * Math.exp(-Math.max(0, t - second) / 77)
+    * Math.cos(Math.max(0, t - second) * 0.036) * (1 - ease((t - second - 180) / 80));
+  const squash = 0.125 * hit - 0.041 * hop + 0.054 * after;
+  return {
+    y: 0.47 * squash - 0.063 * rise - 0.025 * hop,
+    angle: -2.8 * rise + 1.2 * hit - 1.8 * hop + 0.95 * after,
+    scaleX: 1 + 0.82 * squash + 0.055 * hop - 0.028 * rise,
+    scaleY: 1 - squash + 0.026 * rise,
+  };
 }
 
 // Apply translations in screen points, then rotation in degrees and uniform

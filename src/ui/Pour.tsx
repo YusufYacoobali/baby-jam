@@ -128,7 +128,7 @@ export function MashStation({ game, layout, height, dispatch, feedback, entry }:
       {/* Decode the exact next jar while the glass fills. */}
       {pouring ? (
         <View pointerEvents="none" aria-hidden style={{ position: 'absolute', opacity: 0 }}>
-          <Jar size={labelLayout(w, height).jar} recipe={recipe} texture={texture}
+          <Jar size={labelLayout(w, height).jar} recipe={recipe} texture={texture} showFlavor
             label={game.save.labels?.[recipe.key] ?? { name: '', sticker: 0 }} />
         </View>
       ) : (
