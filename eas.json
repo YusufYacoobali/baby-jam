@@ -11,7 +11,10 @@
     },
     "production": {
       "autoIncrement": true,
-      "android": { "buildType": "app-bundle" }
+      "android": {
+        "buildType": "app-bundle",
+        "gradleCommand": ":app:bundleRelease --no-parallel --max-workers=2 -Pkotlin.compiler.execution.strategy=in-process"
+      }
     }
   }
 }

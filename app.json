@@ -31,20 +31,34 @@
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.WRITE_EXTERNAL_STORAGE",
         "android.permission.SYSTEM_ALERT_WINDOW"
+      ],
+      "permissions": [
+        "android.permission.MODIFY_AUDIO_SETTINGS"
       ]
     },
     "plugins": [
-      ["expo-splash-screen", {
-        "backgroundColor": "#FFDE08",
-        "image": "./assets/berry.png",
-        "imageWidth": 204
-      }],
-      ["expo-audio", {
-        "microphonePermission": false,
-        "recordAudioAndroid": false,
-        "enableBackgroundRecording": false,
-        "enableBackgroundPlayback": false
-      }]
-    ]
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#FFDE08",
+          "image": "./assets/berry.png",
+          "imageWidth": 204
+        }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": false,
+          "recordAudioAndroid": false,
+          "enableBackgroundRecording": false,
+          "enableBackgroundPlayback": false
+        }
+      ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "14960899-8f13-42b3-924e-3f19a6eb1bb7"
+      }
+    }
   }
 }
