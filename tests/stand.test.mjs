@@ -4,8 +4,22 @@ import { face } from '../prototype/art.js';
 import { fruits } from '../prototype/recipes.js';
 import { characters, empty, smiling, waiting } from '../src/stand/art.ts';
 import {
-  bumpedFruit, canCatch, canDrop, carriedFruit, dragDistance, inBowl, pressedFruit, standLayout,
+  bumpedFruit, canCatch, canDrop, carriedFruit, dragDistance, fruitLayer, inBowl, pressedFruit,
+  standLayers, standLayout,
 } from '../src/stand/layout.ts';
+
+test('lifting fruit crosses the bowl rim without crossing a native touch target', () => {
+  const { controls, rim, sparkles } = standLayers;
+  assert.ok(fruitLayer(false, false) < rim);
+  assert.ok(fruitLayer(false, true) < rim);
+  assert.ok(fruitLayer(true, false) > rim);
+  assert.ok(fruitLayer(true, true) > sparkles);
+  for (const carried of [false, true]) {
+    for (const flying of [false, true]) {
+      assert.ok(fruitLayer(carried, flying) < controls, 'reordering a live detector cancels the drag');
+    }
+  }
+});
 
 test('each fruit can blink or change expression without a second face underneath', () => {
   assert.equal(characters.length, fruits.length);

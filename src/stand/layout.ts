@@ -6,6 +6,18 @@ export type Seat = Point & { tilt: number; size: number };
 export const fruitBase = [0.476, 0.468, 0.466, 0.464, 0.432, 0.464];
 const angles = [4, -3, -5, 3, -8, 5];
 
+// Fabric may detach and reinsert every sibling crossed by a zIndex change.
+// On iOS detaching a gesture detector cancels its active touch. Keep all
+// input surfaces above the entire range of animated, pointer-free artwork.
+export const standLayers = {
+  shadow: 1, fruit: 2, flying: 3, rim: 4, sparkles: 5, carried: 6, controls: 7,
+} as const;
+
+export function fruitLayer(carried: boolean, flying: boolean) {
+  'worklet';
+  return carried ? standLayers.carried : flying ? standLayers.flying : standLayers.fruit;
+}
+
 export function standLayout(width: number, height: number) {
   const unit = Math.min(width, height / 1.345);
   const size = unit * 0.292;

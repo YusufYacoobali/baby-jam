@@ -221,48 +221,47 @@ def play(page, origin, snapshots, tilt=False):
                 return pink
             }""")
 
-        device_pose(38, 0, 18)
+        device_pose(0, 0, 18)
         photo('05-tilt')
-        assert count('pour') == 0, 'Starting pose must not pour'
+        assert count('pour') == 0, 'A flat phone must not start pouring'
+        assert page.get_by_text('Lay flat to pause', exact=True).count()
         assert see('Back to bowl')['y'] >= 59
         assert surface.evaluate("""canvas => {
             const {y, height} = canvas.getBoundingClientRect()
             return y === 0 && height >= innerHeight - 35 && canvas.getContext('2d')
               .getImageData(canvas.width >> 1, 0, 1, 1).data[3] === 255
         }"""), 'The bowl must reach the top of the display'
-        device_pose(38, -36, 24)
+        device_pose(90, 0, 20)
+        see('Pause pouring')
+        assert count('pour') == 1 and stream_x() is not None, 'Vertical must pour, even without side tilt'
+        photo('06-upright')
+        device_pose(38, -36, 22)
         see('Pause pouring')
         left = stream_x()
         assert left is not None and left < .46, 'Left tilt should move the stream left'
         photo('06-left')
-        device_pose(38, 36, 24)
+        device_pose(38, 36, 22)
         see('Pause pouring')
         right = stream_x()
         assert right is not None and right > .54, 'Right tilt should move the stream right'
         photo('06-right')
         assert count('pour') == 1, 'Switching sides should not restart the sound'
-        device_pose(38, 0, 20)
-        see('Resume pouring')
-        device_pose(12, 0, 24)
-        see('Pause pouring')
-        photo('06-forward')
-        assert count('pour') == 2
-        # The player started at 38 degrees, so vertical is far from the initial
-        # neutral. Keep reporting live samples to rule out a sensor timeout.
-        device_pose(88, 0, 12)
-        assert page.get_by_label('Resume pouring', exact=True).count(), 'Raise the phone to stop'
-        assert page.evaluate('window.pourAudio.paused'), 'Raising the phone should stop the loop'
-        device_pose(88, 0, 12)
+        # Keep the sensor live so a disconnected sensor cannot masquerade
+        # as a correct stop. Check the sound and actual liquid in the glass.
+        device_pose(0, 0, 10)
+        assert page.get_by_label('Resume pouring', exact=True).count(), 'Lay flat to stop'
+        assert page.evaluate('window.pourAudio.paused'), 'Laying flat should stop the loop'
+        device_pose(0, 0, 14)
         assert stream_x() is None, 'The trailing end of the stream should have landed'
-        photo('06-upright')
+        photo('06-flat')
         settled = pink_fill()
-        device_pose(92, -3, 24)
-        assert settled > 0 and pink_fill() == settled, 'The fill must stay still while upright'
-        device_pose(60, 0, 24)
+        device_pose(3, -2, 24)
+        assert settled > 0 and pink_fill() == settled, 'The fill must stay still while flat'
+        device_pose(88, 0, 20)
         see('Pause pouring')
-        assert stream_x() is not None and count('pour') == 3
+        assert stream_x() is not None and count('pour') == 2
         photo('06-resumed')
-        print('PASS  Tilt steers the stream, upright stops both jam and sound, tipping resumes once')
+        print('PASS  Vertical pours, sideways steers, flat stops jam and sound, lifting resumes once')
     else:
         advance(590)
         photo('05-tap')

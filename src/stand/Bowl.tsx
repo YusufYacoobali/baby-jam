@@ -2,7 +2,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, withTiming } from 'react-native-reanimated';
 import { Sprite } from '../ui/Art';
 import { back, contact, empty, glint, halo, napkin, shelf, smallGlint, smiling, waiting } from './art';
-import type { Layout } from './layout';
+import { standLayers, type Layout } from './layout';
 import { bounce, invite, type StandEffect, type StandMotion } from './motion';
 
 type CounterProps = {
@@ -123,6 +123,6 @@ export function Counter({ layout, motion, selected, guide, onEffect }: CounterPr
 const s = StyleSheet.create({
   float: { position: 'absolute' },
   shadow: { position: 'absolute', left: '2%', width: '96%', backgroundColor: '#2589813e', borderRadius: 24 },
-  front: { zIndex: 4 },
-  target: { zIndex: 6 },
+  front: { zIndex: standLayers.rim },
+  target: { zIndex: standLayers.controls },
 });

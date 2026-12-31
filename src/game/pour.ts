@@ -28,28 +28,20 @@ export function newPour() {
     x: 100, y: 0, aim: 0, sway: 0, velocity: 0,
     flow: 0, change: 0, strength: 1,
     previousStart: -1000, flowStarted: -1000, flowStopped: -1000,
-    // A manual pause only re-arms motion after returning to the resting pose.
-    tilting: false, blocked: false, neutralFor: 0, tippedFor: 0,
-    uprightFor: 0, stopOnLift: false,
-    sequence: 0, lastReading: -1, baseX: 0, baseY: 0, baseZ: 0,
-    gx: 0, gy: 0, gz: 0,
+    // Pausing by hand keeps the jar shut until a tap or a fresh lift.
+    tilting: false, blocked: false,
+    sequence: 0, lastReading: -1, liftedAt: -1, flatAt: -1,
+    lean: 0, incline: 0,
   };
 }
 
 export type PourState = ReturnType<typeof newPour>;
 
-const uprightHold = 175;
-const sideExit = 0.24;
-
-// Portrait gravity points down the screen (-Y) on iOS and Android. Let
-// players rest at a 16° viewing angle with up to 9° of sideways lean. The
-// wider exit thresholds (18° and 14°) keep a small wobble near the edge
-// of the rest zone from restarting a stopped pour.
-function upright(state: PourState, resting: boolean) {
-  'worklet';
-  return state.gy < -0.85 && Math.abs(state.gx) < (resting ? sideExit : 0.16)
-    && Math.abs(state.gz) < (resting ? 0.31 : 0.275);
-}
+// The fraction of gravity in the screen plane is sin(angle above a table).
+// Start around 19°, stop around 11°. Two thresholds avoid a stuttering
+// ribbon near horizontal. The strength reaches its maximum at about 70°.
+const liftThreshold = 0.32;
+const flatThreshold = 0.2;
 
 export function setFlow(state: PourState, running: boolean) {
   'worklet';
@@ -62,12 +54,10 @@ export function setFlow(state: PourState, running: boolean) {
     state.flowStopped = state.time;
   }
   state.change = state.time;
-  state.tilting = false;
-  state.stopOnLift = running && state.lastReading >= 0 && !upright(state, state.uprightFor >= uprightHold);
+  state.tilting = running && state.lastReading >= 0 && state.incline > flatThreshold;
   state.strength = 1;
   state.blocked = !running;
-  state.tippedFor = 0;
-  state.neutralFor = 0;
+  state.liftedAt = state.flatAt = -1;
   return true;
 }
 
@@ -79,7 +69,7 @@ export function focusPour(state: PourState, active: boolean) {
     state.down = false;
     state.aim = 0;
     state.lastReading = -1;
-    state.blocked = false;
+    state.blocked = true;
   }
   return paused;
 }
@@ -121,88 +111,57 @@ export function liftPour(state: PourState, cancelled: boolean) {
   return false;
 }
 
-// Compare unit gravity vectors instead of Euler angles. The same small tip
-// works flat on a table, held upright or at any comfortable angle between.
-function steer(state: PourState, dt: number, sample: Gravity) {
+// Filter inclination separately from steering. A fast left-to-right sweep
+// can cancel out the signed X values without the screen ever lying flat.
+function steer(state: PourState, sample: Gravity) {
   'worklet';
   const { x, y, z, sequence } = sample;
-  if (sequence !== state.sequence) {
-    state.sequence = sequence;
-    const length = Math.hypot(x, y, z);
-    if (length > 7.2 && length < 12.4) {
-      if (state.lastReading < 0) {
-        state.baseX = state.gx = x / length;
-        state.baseY = state.gy = y / length;
-        state.baseZ = state.gz = z / length;
-        state.blocked = false;
-        state.neutralFor = state.tippedFor = state.uprightFor = 0;
-        // A tap can arrive before the motion sensor finishes starting.
-        state.stopOnLift = state.running && !upright(state, false);
-      } else {
-        const a = 1 - Math.exp(-(state.time - state.lastReading) / 62);
-        state.gx += (x / length - state.gx) * a;
-        state.gy += (y / length - state.gy) * a;
-        state.gz += (z / length - state.gz) * a;
-      }
-      state.lastReading = state.time;
-    }
-  }
-  if (state.lastReading < 0) return;
-  if (state.time - state.lastReading > 650) {
+  if (state.lastReading >= 0 && state.time - state.lastReading > 650) {
     if (state.tilting && !state.down) setFlow(state, false);
     state.tilting = false;
     state.strength = 1;
     if (!state.down) state.aim = 0;
-    state.lastReading = -1;
-    state.tippedFor = 0;
-    return;
+    state.lastReading = state.liftedAt = state.flatAt = -1;
   }
+  if (sequence === state.sequence) return;
+  state.sequence = sequence;
+  const length = Math.hypot(x, y, z);
+  if (!(length > 7.2 && length < 12.4)) return;
+  // Discard invalid samples and let a fresh sensor start at its actual
+  // angle. There is no calibration pose or dependence on the first frame.
+  const alpha = state.lastReading < 0 ? 1 : 1 - Math.exp(-(state.time - state.lastReading) / 52);
+  state.lean += (x / length - state.lean) * alpha;
+  state.incline += (Math.hypot(x, y) / length - state.incline) * alpha;
+  state.lastReading = state.time;
+
   if (state.down) {
     state.strength = 1;
     return;
   }
-  if (state.running && !upright(state, true)) state.stopOnLift = true;
-  if (upright(state, state.uprightFor >= uprightHold)) {
-    state.uprightFor += dt;
-    state.tippedFor = state.neutralFor = 0;
-    // A quick rock through centre should steer continuously. A tap made
-    // while already upright must still work as a hands-free control.
-    if (state.uprightFor >= uprightHold) {
-      if (state.tilting || state.stopOnLift) setFlow(state, false);
+  if (state.incline <= flatThreshold) {
+    state.liftedAt = -1;
+    if (state.flatAt < 0) state.flatAt = state.time;
+    if (state.time - state.flatAt >= 70) {
+      // Leave an intentional tap on a flat table alone. Once the phone
+      // is lifted, lowering it again stops even a tap-started pour.
+      if (state.tilting) setFlow(state, false);
       state.blocked = false;
-      // Follow the lift toward vertical only. This prevents re-starts from
-      // a little wobble near the boundary, while making the original slant
-      // a fresh forward tip once the phone has been raised.
-      if (state.uprightFor - dt < uprightHold || Math.abs(state.gz) < Math.abs(state.baseZ)) {
-        state.baseX = 0;
-        state.baseY = state.gy;
-        state.baseZ = state.gz;
-      }
     }
-    state.aim = 0;
-    return;
+  } else {
+    state.flatAt = -1;
+    if (state.incline >= liftThreshold && !state.blocked) {
+      if (state.liftedAt < 0) state.liftedAt = state.time;
+      if (state.time - state.liftedAt >= 55) {
+        if (!state.running) setFlow(state, true);
+        state.tilting = true;
+      }
+    } else {
+      state.liftedAt = -1;
+    }
   }
-  state.uprightFor = 0;
-  const dx = state.gx - state.baseX;
-  // Near portrait, do not add a small hand lean to a small pitch change.
-  const sideways = state.baseY < -0.9 && Math.abs(state.gx) < sideExit ? 0 : dx;
-  const tip = Math.hypot(sideways, state.gy - state.baseY, state.gz - state.baseZ);
-  // Raising a centred phone toward vertical is a brake, even if the
-  // initial resting angle was flat. Keep steering available on either side.
-  const lifting = Math.abs(state.gx) < 0.16 && state.gy < state.baseY - 0.03;
-  const resting = tip < 0.085 || lifting;
-  state.neutralFor = resting ? state.neutralFor + dt : 0;
-  if (state.neutralFor > 185) {
-    if (state.tilting) setFlow(state, false);
-    state.blocked = false;
-  }
-  state.tippedFor = tip > 0.15 && !resting && !state.blocked ? state.tippedFor + dt : 0;
-  if (!state.running && state.tippedFor >= 45) {
-    state.tilting = setFlow(state, true);
-  }
-  // A tapped jar can still be steered before the player raises the phone.
-  state.aim = state.running ? Math.sign(dx) * Math.min(1, Math.max(0, (Math.abs(dx) - 0.035) / 0.29)) : 0;
-  if (state.tilting) state.strength = Math.min(1, 0.38 + 2.25 * tip);
+  const lean = state.lean;
+  state.aim = state.running ? Math.sign(lean) * Math.min(1, Math.max(0, (Math.abs(lean) - 0.035) / 0.29)) : 0;
+  if (state.tilting) state.strength = Math.min(1, Math.max(0.2, (state.incline - 0.04) / 0.9));
 }
 
 // Progress, falling cloth and celebration are one clock. Crossing a threshold
@@ -211,9 +170,9 @@ export function advancePour(state: PourState, delta: number, sample?: Gravity) {
   'worklet';
   if (!state.active || state.saved || delta <= 0) return;
   state.time += delta;
-  if (sample && state.elapsed < pourDuration) steer(state, Math.min(50, delta), sample);
+  if (sample && state.elapsed < pourDuration) steer(state, sample);
   if (state.running) {
-    state.elapsed += delta * (0.62 + 0.38 * state.strength);
+    state.elapsed += delta * (0.48 + 0.52 * state.strength);
     if (state.elapsed >= pourDuration) {
       state.running = state.down = false;
       state.aim = 0;

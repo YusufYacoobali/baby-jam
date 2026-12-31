@@ -26,6 +26,7 @@ type Props = {
   feedback: Feedback; sound: boolean; onCollect: () => void;
 };
 type Effect = 'pour' | 'snap' | 'cancel' | 'full' | 'lid' | 'collect';
+type Cue = 'touch' | 'lift' | 'paused';
 
 export function PourScene({ width, height, header, recipe, texture, feedback, sound, onCollect }: Props) {
   const reduced = useReducedMotion();
@@ -41,7 +42,8 @@ export function PourScene({ width, height, header, recipe, texture, feedback, so
   const sample = useSharedValue<Gravity>({ x: 0, y: 0, z: 0, sequence: 0 });
   const [running, setRunning] = useState(false);
   const [active, setActive] = useState(true);
-  const [canTilt, setCanTilt] = useState(false);
+  const [cue, setCue] = useState<Cue>('touch');
+  const previousCue = useSharedValue<Cue>('touch');
   const ask = useTiltPermission();
   const [sealing, setSealing] = useState(false);
   const previousSound = useRef(sound);
@@ -68,7 +70,6 @@ export function PourScene({ width, height, header, recipe, texture, feedback, so
     mounted.current = true;
     function focus(active: boolean) {
       setActive(active);
-      if (!active) setCanTilt(false);
       scheduleOnUI(() => {
         'worklet';
         lastFrame.value = -1;
@@ -117,9 +118,12 @@ export function PourScene({ width, height, header, recipe, texture, feedback, so
     if (!state.active || state.saved) return;
     const before = state.elapsed;
     const wasRunning = state.running;
-    const calibrated = state.lastReading >= 0;
     const event = advancePour(state, delta, sample.value);
-    if (calibrated !== (state.lastReading >= 0)) scheduleOnRN(setCanTilt, !calibrated);
+    const nextCue = state.lastReading < 0 ? 'touch' : state.blocked ? 'paused' : 'lift';
+    if (nextCue !== previousCue.value) {
+      previousCue.value = nextCue;
+      scheduleOnRN(setCue, nextCue);
+    }
     if (before < pourDuration && state.elapsed >= pourDuration) scheduleOnRN(emit, 'full');
     else if (wasRunning !== state.running) scheduleOnRN(emit, state.running ? 'pour' : 'cancel');
     if (event) scheduleOnRN(emit, event);
@@ -136,7 +140,7 @@ export function PourScene({ width, height, header, recipe, texture, feedback, so
     frame.value = drawPour(state, art, layout, header);
     old?.dispose();
     drawn.value = state.time;
-  }, [art, clock, drawn, drawnSize, emit, frame, header, lastFrame, layout, lidClock, reduced, sample, size]));
+  }, [art, clock, drawn, drawnSize, emit, frame, header, lastFrame, layout, lidClock, previousCue, reduced, sample, size]));
 
   function toggle() {
     'worklet';
@@ -214,13 +218,14 @@ export function PourScene({ width, height, header, recipe, texture, feedback, so
       {!sealing && <GestureDetector gesture={gesture} touchAction="none" userSelect="none">
         <View accessible focusable accessibilityRole="button"
           accessibilityLabel={running ? 'Pause pouring' : 'Resume pouring'}
-          accessibilityHint={canTilt ? 'Tilt to pour and steer. Bring the phone upright to pause. Or tap the jar to start or stop.'
-            : 'Tap the glass to pause or resume. Drag the jam to make it sway.'}
+          accessibilityHint={cue === 'touch' ? 'Tap the glass to pause or resume. Drag the jam to make it sway.'
+            : cue === 'paused' ? 'Tap the jar to resume, or lay the phone flat and raise it again.'
+            : 'Raise the phone to pour. Lay it flat to pause. Tilt left or right to steer. Or tap the jar.'}
           onAccessibilityTap={accessible} accessibilityActions={[{ name: 'activate' }]}
           onAccessibilityAction={accessible} style={{ position: 'absolute', top: header + top, width, bottom: 0 }} />
       </GestureDetector>}
-      {!running && !sealing && <PourCue layout={layout} header={header} canTilt={canTilt}
-        color={recipe.color} ask={canTilt ? undefined : ask} />}
+      {!running && !sealing && <PourCue layout={layout} header={header} mode={cue}
+        color={recipe.color} ask={cue === 'touch' ? ask : undefined} />}
     </View>
   );
 }

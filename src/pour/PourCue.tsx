@@ -9,11 +9,9 @@ import type { PourLayout } from '../game/pour';
 import { ink, paper, Sprite } from '../ui/Art';
 import { Toy } from '../ui/Motion';
 
-const arrows = wrap(
-  '<path d="M65 22Q35 20 22 39L13 30Q8 26 8 34L10 59Q10 65 16 64L43 58Q50 56 44 51L34 46Q41 31 65 22Z" ' +
-  'fill="#ffda31" stroke="' + ink + '" stroke-width="4.6"/>' +
-  '<path d="M135 22Q165 20 178 39L187 30Q192 26 192 34L190 59Q190 65 184 64L157 58Q150 56 156 51L166 46Q159 31 135 22Z" ' +
-  'fill="#ffda31" stroke="' + ink + '" stroke-width="4.6"/>', '0 0 200 100');
+const arrow = '<path d="M46 78Q23 74 22 43L11 45Q5 46 9 39L24 16Q27 12 31 15L51 34Q56 39 49 40L38 42Q34 62 49 74Q53 79 46 78Z" ' +
+  'fill="#ffda31" stroke="' + ink + '" stroke-width="4.6"/>';
+const arrows = wrap(arrow + '<g transform="translate(200 0) scale(-1 1)">' + arrow + '</g>', '0 0 200 100');
 
 function phone(color: string) {
   return wrap(
@@ -35,14 +33,14 @@ const tap = wrap(
   '<path d="M53 49V58M67 51V60M79 56V63" stroke-width="4"/></g>', '0 0 100 100');
 
 type Props = {
-  layout: PourLayout; header: number; canTilt: boolean; color: string; ask?: () => void;
+  layout: PourLayout; header: number; mode: 'touch' | 'lift' | 'paused'; color: string; ask?: () => void;
 };
 
-export function PourCue({ layout, header, canTilt, color, ask }: Props) {
+export function PourCue({ layout, header, mode, color, ask }: Props) {
   const { jar, jarTop, lip, w } = layout;
   const size = Math.min(jar * 0.31, (jarTop - lip + jar * 0.21) * 0.45);
-  const showPhone = canTilt || !!ask;
-  const top = header + (lip + jarTop) / 2 - size * (showPhone ? 0.95 : 0.74);
+  const showPhone = mode === 'lift' || !!ask;
+  const top = header + (lip + jarTop) / 2 - size * (mode !== 'touch' || ask ? 0.95 : 0.74);
   const art = useMemo(() => showPhone ? phone(color) : tap, [color, showPhone]);
   const reduced = useReducedMotion();
   const phase = useSharedValue(0);
@@ -52,7 +50,7 @@ export function PourCue({ layout, header, canTilt, color, ask }: Props) {
     const swing = (to: number, duration: number) => withTiming(to, { duration, easing: Easing.inOut(Easing.sin) });
     opacity.value = withDelay(230, withTiming(1, { duration: 145 }));
     phase.value = withRepeat(withSequence(
-      swing(-1, 310), swing(1, 630), swing(0, 320), withDelay(660, swing(0, 1)),
+      withDelay(480, swing(1, 440)), withDelay(630, swing(0, 440)),
     ), -1);
     return () => {
       cancelAnimation(phase);
@@ -63,17 +61,20 @@ export function PourCue({ layout, header, canTilt, color, ask }: Props) {
     opacity: opacity.value,
     transform: [{ translateY: (1 - opacity.value) * 9 }],
   }));
-  const rock = useAnimatedStyle(() => ({
-    transform: [
-      { rotate: (showPhone ? 21 * phase.value : -9) + 'deg' },
-      { translateY: showPhone ? 0 : size * 0.07 * phase.value },
-    ],
+  const lift = useAnimatedStyle(() => ({
+    transform: showPhone ? [
+      { perspective: size * 3.5 },
+      // Keep the bottom edge planted as the screen tilts up from the table.
+      { translateY: size * 0.42 },
+      { rotateX: (reduced ? 0 : 69 * (1 - phase.value)) + 'deg' },
+      { translateY: -size * 0.42 },
+    ] : [{ rotate: '-9deg' }, { translateY: size * 0.08 * phase.value }],
   }));
   const content = (
     <View style={{ alignItems: 'center' }}>
       <View style={{ height: size, width: size * 2, alignItems: 'center' }}>
         {showPhone && <Sprite xml={arrows} width={2 * size} height={size} />}
-        <Animated.View style={[{ position: 'absolute' }, rock]}>
+        <Animated.View style={[{ position: 'absolute' }, lift]}>
           <Sprite xml={art} width={size} />
         </Animated.View>
       </View>
@@ -81,10 +82,12 @@ export function PourCue({ layout, header, canTilt, color, ask }: Props) {
         { fontSize: size * 0.31, lineHeight: size * 0.46 },
         !!ask && { borderRadius: size * 0.28, paddingHorizontal: size * 0.24,
           backgroundColor: '#ffdc43', borderColor: ink, borderWidth: size * 0.039 }]}>
-        {ask ? 'Enable tilt' : canTilt ? 'Tilt or tap the jar' : 'Tap the jar'}
+        {ask ? 'Enable tilt' : mode === 'lift' ? 'Lift to pour' : mode === 'paused' ? 'Tap to resume' : 'Tap the jar'}
       </Text>
-      {canTilt && <Text maxFontSizeMultiplier={1.1}
-        style={[s.text, { fontSize: size * 0.235, lineHeight: size * 0.35 }]}>Hold upright to pause</Text>}
+      {mode !== 'touch' && <Text maxFontSizeMultiplier={1.1}
+        style={[s.text, { fontSize: size * 0.235, lineHeight: size * 0.35 }]}>
+        {mode === 'lift' ? 'Lay flat to pause' : 'Or lay flat, then lift'}
+      </Text>}
     </View>
   );
   return (

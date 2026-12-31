@@ -4,7 +4,7 @@ import Animated, { useAnimatedStyle, useDerivedValue, withSpring } from 'react-n
 import { fruits } from '../game/game';
 import { Sprite } from '../ui/Art';
 import { characters, fruitShadow, glint, sparks } from './art';
-import { fruitBase } from './layout';
+import { fruitBase, fruitLayer, standLayers } from './layout';
 import { snap } from './motion';
 import { acceptsClick, type FruitClick } from './tap';
 import { useFruitMotion, type FruitProps } from './useFruitMotion';
@@ -61,7 +61,7 @@ export function Produce(props: FruitProps) {
   // Updating transforms mustn't ask native layout to re-sort all siblings.
   const depth = useAnimatedStyle(() => {
     const inFront = drag.value.id === id || dropDepth.value >= 0 || (overLip.value && flight.value < 0.55);
-    return { zIndex: inFront ? 8 : flight.value < 1 ? 3 : 2 };
+    return { zIndex: fruitLayer(inFront, flight.value < 1) };
   });
   const blink = useDerivedValue(() => {
     const t = (clock.value * (4 + id % 3) + id * 0.308 + 0.2) % 1;
@@ -159,7 +159,7 @@ export function Produce(props: FruitProps) {
 
 const s = StyleSheet.create({
   float: { position: 'absolute' },
-  hit: { position: 'absolute', zIndex: 6, borderRadius: 24, cursor: 'pointer' },
-  ghost: { position: 'absolute', zIndex: 1 },
-  burst: { position: 'absolute', zIndex: 5 },
+  hit: { position: 'absolute', zIndex: standLayers.controls, borderRadius: 24, cursor: 'pointer' },
+  ghost: { position: 'absolute', zIndex: standLayers.shadow },
+  burst: { position: 'absolute', zIndex: standLayers.sparkles },
 });

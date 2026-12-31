@@ -25,7 +25,7 @@ npm start
 
 Use either command in place of `npm start` and scan the Expo Go QR code. Both previews run entirely in memory and leave your saved jars untouched. Reload to start over. Stop Metro and run `npm start` to resume your game.
 
-- `npm run preview:controls` opens the fruit stand. Drag fruit into the bowl and tap it to go straight to pouring. Tip sideways, bring the phone upright to pause, then tip again. The back arrow returns to your fruit for another try.
+- `npm run preview:controls` opens the fruit stand. Drag fruit into the bowl and tap it to go straight to pouring. Hold the phone upright to pour. Lay it flat to pause and lift it again to resume. The back arrow returns to your fruit for another try.
 - `npm run preview:crown` starts as Pixie Punch completes the collection.
 
 ## Install locally
@@ -41,6 +41,8 @@ Expo generates `ios/` and `android/` on demand. For a previously installed devel
 
 The app ID is `com.yacoobali.babyjam` on both platforms. The optional profiles in [eas.json](eas.json) cover development, internal preview and production.
 
+TestFlight runs the code bundled when the build was made. After a change on `main`, build and upload a new archive from that revision and install its new build number in TestFlight. The cue on a flat, motion-enabled phone reads “Lift to pour” above “Lay flat to pause”.
+
 The [Berry Burst artwork](store/) includes the app icons and store screenshots. If you already have a generated native project, run `npx expo prebuild --no-install` before rebuilding to refresh the launcher and splash resources. Expo Go keeps its own home-screen icon.
 
 ## Things to try
@@ -48,7 +50,7 @@ The [Berry Burst artwork](store/) includes the app icons and store screenshots. 
 - **Choose fruit.** Drag a fruit from either shelf and let go when the bowl lights up and opens its mouth. A missed drop springs back to the shelf. You can also tap to add fruit. Pick up to three, or tap an empty spot to put its fruit back. The sparkling jar gives a picture clue for a new combination.
 - **Squish.** Press a fruit in the bowl. Keep holding through the zoom, rub it, or tap a few times. Try sliding down the bunch of grapes.
 - **Mash for 30 seconds.** Once the whole fruit has burst, hold, rub or keep tapping. The golden ring fills as you mash and pauses when you stop. Each wave brings more pieces. Tap the jar when the arrow appears for chunky jam, or clear the last pieces for silky jam.
-- **Tilt to pour.** Tip left, right or forward to pour. Rock side to side to steer. Bring the phone upright and hold it there for a moment to pause, even if you started at a slant. Tip again to continue from the same fill level. A deep tip fills the jar in about 20 seconds of pouring. You can also tap the glass to start or stop, or hold and drag the stream until you lift your finger. The back arrow returns to the ready bowl.
+- **Lift to pour.** Hold the screen vertical for a full stream, even if it was already upright when the jar appeared. Lower the phone for a thinner stream. Lay it flat like a tray to pause. Raise it to continue from the same fill level. Rock side to side to steer. A full stream fills the jar in about 20 seconds. You can also tap the glass to start or stop, or hold and drag the stream until you lift your finger. The back arrow returns to the ready bowl.
 - **Catch your sticker.** Closing the lid saves the batch. A star jumps from the jar and lands with a thump, a quick shake and a burst of paper confetti. The sticker shows a new discovery, a repeat jar number or a crown for the final recipe. Start decorating or tasting at any time. Reduce Motion keeps the sticker still and replaces the impact with a gentle chime.
 - **Follow a new jar.** After the star, My jams scrolls to your recipe’s numbered spot. Your jar dives into the question mark, the colour rises and the count jumps. Tap the shelf to skip ahead. If you start decorating during the star, your jar takes its name and sticker along when you tap Taste. Repeat flavours skip the flight.
 - **Make a label.** Tap a picture, add a short name, or go straight to Taste. Use the pencil by the name on Toast’s table to change it later. Choosing the fruit picture and clearing the name restores the original label.
