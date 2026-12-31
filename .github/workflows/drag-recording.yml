@@ -1,0 +1,41 @@
+name: Inspect iPhone drag recording
+
+on:
+  workflow_dispatch:
+    inputs:
+      run:
+        description: Run ID of the iPhone fruit drag test
+        required: true
+        type: string
+
+permissions:
+  actions: read
+
+jobs:
+  highlights:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: iphone-fruit-drag
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.run }}
+          path: original
+      - name: Make a phone-sized copy of the XCTest recording
+        run: |
+          sudo apt-get -q update
+          sudo apt-get -qy install --no-install-recommends ffmpeg
+          mkdir review
+          for file in original/*.mp4; do
+            test -f "$file" || continue
+            ffmpeg -v error -i "$file" -vf fps=15,scale=400:-2 -an -c:v libx264 \
+              -crf 24 -preset fast -pix_fmt yuv420p -movflags +faststart "review/$(basename "$file")"
+          done
+          find original -type f \( -name '*.png' -o -name '*.txt' -o -name 'manifest.json' \) \
+            -exec cp {} review/ \;
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: iphone-drag-review
+          path: review
+          retention-days: 3
