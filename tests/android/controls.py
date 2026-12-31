@@ -19,6 +19,16 @@ def adb(*args):
     return subprocess.check_output(['adb', *map(str, args)], timeout=60)
 
 
+def finger(action, x, y):
+    adb('shell', 'input', 'touchscreen', 'motionevent', action, x, y)
+
+
+def diagnostics(prefix):
+    for service in ['input', 'window windows', 'activity top', 'gfxinfo com.yacoobali.babyjam framestats']:
+        data = adb('shell', 'dumpsys', *service.split())
+        (out / f'{prefix}-{service.split()[0]}.txt').write_bytes(data)
+
+
 def capture():
     image = Image.open(BytesIO(adb('exec-out', 'screencap', '-p')))
     assert image.size == (720, 1560), f'Unexpected emulator size {image.size}'
@@ -62,29 +72,53 @@ def stream(name, running):
 
 
 def run():
+    adb('shell', 'wm', 'dismiss-keyguard')
     pose(FLAT)
     adb('shell', 'am', 'start', '-W', '-S', '-n', 'com.yacoobali.babyjam/.MainActivity')
     check('00-shelf', SHELF, 7000, timeout=35)
+    time.sleep(2)
     # A short miss must return to the shelf, even for a tap-on-down regression.
     adb('shell', 'input', 'swipe', *BERRY, 360, 352, 250)
     time.sleep(.7)
     miss = check('01-miss', SHELF, 7000)
     assert red(miss, LANDED) < 1500, 'Miss selected the strawberry'
-    with subprocess.Popen(['adb', 'shell', 'input', 'swipe', *map(str, BERRY + BOWL), '3600']) as drag:
-        time.sleep(1.9)
-        carry = check('02-carry', CARRY, 5000, timeout=.8)
-        assert red(carry, SHELF) < 1500, 'Strawberry stayed on the shelf'
-        if drag.wait(timeout=10):
-            raise RuntimeError('Android swipe failed')
-    time.sleep(.6)
-    landed = check('03-landed', LANDED, 4500)
-    assert red(landed, SHELF) < 1500, 'Strawberry returned to shelf after drop'
+    # A full emulator screenshot may take longer than a scripted swipe.
+    # Keep one pointer down until we have actually seen the in-flight frame.
+    finger('DOWN', *BERRY)
+    try:
+        for p in [(175, 420), (208, 520), (254, 710)]:
+            finger('MOVE', *p)
+        time.sleep(.6)
+        carry = capture()
+        carry.save(out / '02-carry.png')
+        held = red(carry, CARRY) > 5000 and red(carry, SHELF) < 1500
+        print('Mid-drag red pixels on shelf / in hand:', red(carry, SHELF), red(carry, CARRY), flush=True)
+        if not held:
+            diagnostics('holding')
+        finger('MOVE', 306, 844)
+        finger('MOVE', *BOWL)
+    finally:
+        finger('UP', *BOWL)
+    time.sleep(1)
+    landed = capture()
+    landed.save(out / '03-landed.png')
+    dropped = red(landed, LANDED) > 4500 and red(landed, SHELF) < 1500
+    print('After drop red pixels on shelf / in bowl:', red(landed, SHELF), red(landed, LANDED), flush=True)
+    if not dropped:
+        # Still check pouring separately if a tap works. Fail the drag below.
+        adb('shell', 'input', 'tap', *BERRY)
+        time.sleep(1)
+        check('03-tapped', LANDED, 4500)
 
     adb('shell', 'input', 'tap', *BOWL)
     time.sleep(.8)  # Let the bowl finish zooming in.
     check('04-mash', MASH, 16000, timeout=15)
-    # A slow swipe keeps a real DOWN/MOVE/UP sequence inside the fruit.
-    adb('shell', 'input', 'swipe', *CENTER, 380, 680, 35000)
+    finger('DOWN', *CENTER)
+    try:
+        finger('MOVE', 380, 680)
+        time.sleep(36)
+    finally:
+        finger('UP', 380, 680)
     check('05-mashed', MASH, 41000)
     adb('shell', 'input', 'tap', *JAR)
     initial = stream('06-flat-start', False)
@@ -110,6 +144,7 @@ def run():
     stream('12-upright-start', True)
     pose(FLAT)
     stream('13-flat-again', False)
+    assert held and dropped, f'Strawberry must follow the finger and land in the bowl ({held=}, {dropped=})'
     print('PASS  Android drag, mash, upright pour, flat stop and resume')
 
 
@@ -119,5 +154,6 @@ if __name__ == '__main__':
     except Exception:
         (out / 'failure.png').write_bytes(adb('exec-out', 'screencap', '-p'))
         (out / 'sensors.txt').write_bytes(adb('shell', 'dumpsys', 'sensorservice'))
-        (out / 'app.log').write_bytes(adb('logcat', '-d', '-s', 'AndroidRuntime', 'ReactNativeJS'))
+        diagnostics('failure')
+        (out / 'app.log').write_bytes(adb('logcat', '-d', '-v', 'time'))
         raise
