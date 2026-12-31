@@ -30,6 +30,13 @@ python3 scripts/smoke_audio.py
 
 Pass `--snapshots <directory>` to save screenshots or `--build <directory>` for a different static export. Keep captures outside the source tree. A controlled clock tests timing logic and cannot measure phone frame rate.
 
+## Native release checks
+
+Run these from GitHub Actions on `main`. Relevant pushes also start them automatically. Both workflows keep their screenshots for three days.
+
+- **iPhone fruit drag** uses XCTest on an iPhone 17 Pro simulator. It drags all six fruits at two speeds, checks tap-to-return and checks that a miss or a fourth fruit leaves the selection unchanged. The workflow creates its test target in the temporary Expo project. If a failed run includes an iPhone video, use **Inspect iPhone drag recording** with that run ID for a smaller copy.
+- **Android fruit and pour** drives the release APK on a Pixel 5 emulator. It checks the fruit under the held pointer and in the bowl, waits for the gold arrow after mashing, then changes the emulated gravity direction. It compares screenshots to check that the jam stops filling while flat and flows again on a fresh lift. Emulator frame times include software rendering and are unsuitable for measuring phone performance.
+
 ## Preview the controls in Expo Go
 
 Run `npm run preview:controls` in a development checkout and scan the QR code. This preview uses an empty in-memory collection. Only the mash step is skipped. The release game still requires 30 seconds of active mashing.

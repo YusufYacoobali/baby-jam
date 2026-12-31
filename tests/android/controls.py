@@ -42,17 +42,25 @@ def red(image, box):
     return sum(n for n, (r, g, b) in colors if r > 170 and g < 95 and b < 120 and r - b > 95)
 
 
-def check(name, box, low, high=1000000, timeout=6):
+def ready(image):
+    # The gold arrow only appears once the whole batch is ready to pour.
+    region = image.crop((290, 1010, 430, 1140))
+    colors = region.getcolors(region.width * region.height)
+    return sum(n for n, (r, g, b) in colors if r > 218 and 135 < g < 236 and b < 68) > 400
+
+
+def check(name, box, low, high=1000000, timeout=24, extra=None):
     deadline = time.monotonic() + timeout
     while True:
         image = capture()
         count = red(image, box)
-        if low <= count <= high or time.monotonic() >= deadline:
+        matched = low <= count <= high and (extra is None or extra(image))
+        if matched or time.monotonic() >= deadline:
             break
         time.sleep(.25)
     image.save(out / f'{name}.png')
     print(f'{name}: {count} red pixels in {box}', flush=True)
-    assert low <= count <= high, f'{name}: expected {low}..{high} red pixels, found {count}'
+    assert matched, f'{name}: expected {low}..{high} red pixels and scene check, found {count}'
     return image
 
 
@@ -66,7 +74,7 @@ def pose(values):
 def stream(name, running):
     time.sleep(1.2)  # Allow for the emulator's fused gravity and the last falling drop.
     limits = (6000, 32000) if running else (0, 2500)
-    image = check(name, STREAM, *limits, timeout=9)
+    image = check(name, STREAM, *limits)
     (out / f'{name}-sensors.txt').write_bytes(adb('shell', 'dumpsys', 'sensorservice'))
     return red(image, FILL)
 
@@ -88,38 +96,29 @@ def run():
     try:
         for p in [(175, 420), (208, 520), (254, 710)]:
             finger('MOVE', *p)
-        time.sleep(.6)
-        carry = capture()
-        carry.save(out / '02-carry.png')
-        held = red(carry, CARRY) > 5000 and red(carry, SHELF) < 1500
-        print('Mid-drag red pixels on shelf / in hand:', red(carry, SHELF), red(carry, CARRY), flush=True)
-        if not held:
-            diagnostics('holding')
+        check('02-carry', CARRY, 5000, extra=lambda im: red(im, SHELF) < 1500)
         finger('MOVE', 306, 844)
         finger('MOVE', *BOWL)
     finally:
         finger('UP', *BOWL)
-    time.sleep(1)
-    landed = capture()
-    landed.save(out / '03-landed.png')
-    dropped = red(landed, LANDED) > 4500 and red(landed, SHELF) < 1500
-    print('After drop red pixels on shelf / in bowl:', red(landed, SHELF), red(landed, LANDED), flush=True)
-    if not dropped:
-        # Still check pouring separately if a tap works. Fail the drag below.
-        adb('shell', 'input', 'tap', *BERRY)
-        time.sleep(1)
-        check('03-tapped', LANDED, 4500)
+    # A tap here would put the fruit back if SwiftShader is still drawing
+    # the successful drag. Only proceed once the fruit has actually landed.
+    time.sleep(.7)
+    check('03-landed', LANDED, 6500, extra=lambda im: red(im, SHELF) < 1500 and red(im, CARRY) < 1500)
+    (out / 'stand-gfxinfo.txt').write_bytes(
+        adb('shell', 'dumpsys', 'gfxinfo', 'com.yacoobali.babyjam', 'framestats'))
 
     adb('shell', 'input', 'tap', *BOWL)
     time.sleep(.8)  # Let the bowl finish zooming in.
-    check('04-mash', MASH, 16000, timeout=15)
+    check('04-mash', MASH, 16000)
     finger('DOWN', *CENTER)
     try:
         finger('MOVE', 380, 680)
-        time.sleep(36)
+        # The game limits how much time can count in any one frame.
+        time.sleep(30)
+        check('05-mashed', MASH, 41000, timeout=225, extra=ready)
     finally:
         finger('UP', 380, 680)
-    check('05-mashed', MASH, 41000)
     adb('shell', 'input', 'tap', *JAR)
     initial = stream('06-flat-start', False)
     assert initial < 1800, f'Flat start filled the jar ({initial} red pixels)'
@@ -139,12 +138,11 @@ def run():
 
     # Re-enter with the phone already upright. No screen tap should be needed to start the flow.
     adb('shell', 'input', 'keyevent', 'BACK')
-    check('11-back', MASH, 41000)
+    check('11-back', MASH, 41000, extra=ready)
     adb('shell', 'input', 'tap', *JAR)
     stream('12-upright-start', True)
     pose(FLAT)
     stream('13-flat-again', False)
-    assert held and dropped, f'Strawberry must follow the finger and land in the bowl ({held=}, {dropped=})'
     print('PASS  Android drag, mash, upright pour, flat stop and resume')
 
 

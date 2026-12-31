@@ -62,7 +62,7 @@ export const Jar = memo(function Jar({ recipe, size, texture = 'chunky', label }
 
 function roundIcon(mark: string) {
   return wrap(
-    '<circle cx="36" cy="38" r="31" fill="#713628" opacity=".24"/>' +
+    '<circle cx="36" cy="38" r="31" fill="#713628" fill-opacity=".24"/>' +
     '<circle cx="36" cy="35" r="31" fill="#ffc383" stroke="' + ink + '" stroke-width="4"/>' +
     '<circle cx="36" cy="33" r="28" fill="#fffbe0"/>' +
     '<path d="M15 24Q18 16 26 14M33 12L34 12" stroke="#fff" stroke-width="4" fill="none"/>' + mark, '0 0 72 72'

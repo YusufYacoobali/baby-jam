@@ -5,6 +5,8 @@ import { wrap } from '../../prototype/art.js';
 import { Scenery } from '../stand/Scenery';
 import { Sprite } from './Art';
 
+// All translucent paths here use a stroke only. Applying the alpha to the
+// paint avoids an AndroidSVG offscreen layer for every tile edge and seam.
 function wall(width: number, height: number, tile: number) {
   const cols = Math.ceil(width / tile) + 1;
   const rows = Math.ceil(height / tile) + 1;
@@ -16,8 +18,8 @@ function wall(width: number, height: number, tile: number) {
       const x = x0 + i * tile, y = j * tile - tile * 0.34;
       tiles += `<g transform="translate(${x} ${y}) scale(${tile / 100})">
         <rect width="98" height="98" rx="3.5" fill="${c}"/>
-        <path d="M5 93V7Q5 5 8 5H91" fill="none" stroke="#cbfff4" opacity=".4" stroke-width="2.4"/>
-        <path d="M96 10V90Q96 96 91 96H8" fill="none" stroke="#46c1b1" opacity=".28" stroke-width="3"/>
+        <path d="M5 93V7Q5 5 8 5H91" fill="none" stroke="#cbfff4" stroke-opacity=".4" stroke-width="2.4"/>
+        <path d="M96 10V90Q96 96 91 96H8" fill="none" stroke="#46c1b1" stroke-opacity=".28" stroke-width="3"/>
         ${(i * 11 + j * 7) % 13 === 0 ? '<path d="M13 36L35 14M29 36L41 24" fill="none" stroke="#edfff9" stroke-width="5.5"/>' : ''}
       </g>`;
     }
@@ -31,11 +33,11 @@ function table(width: number, height: number, board: number) {
     lines += `<g transform="translate(0 ${k * board}) scale(${board / 100})">`;
     for (let i = 0; i < width / (board * 5.96); i++) {
       lines += `<g transform="translate(${i * 596} 0)">
-        <path d="M-2 2Q157 7 310 2T598 2" fill="none" stroke="#ea8264" stroke-width="3.5" opacity=".7"/>
-        <path d="M0 6Q156 11 310 6T598 6" fill="none" stroke="#ffd8ad" stroke-width="3" opacity=".8"/>
+        <path d="M-2 2Q157 7 310 2T598 2" fill="none" stroke="#ea8264" stroke-width="3.5" stroke-opacity=".7"/>
+        <path d="M0 6Q156 11 310 6T598 6" fill="none" stroke="#ffd8ad" stroke-width="3" stroke-opacity=".8"/>
         <g transform="translate(${k % 2 ? 30 : -115} 0)" fill="none">
-          <path d="M41 46Q128 53 155 47Q216 34 241 41M266 58Q318 54 398 61M430 24Q486 31 511 26" stroke="#f8936c" stroke-width="3" opacity=".66"/>
-          <path d="M114 79Q141 82 178 77M445 65Q481 66 522 73M72 27L108 27M122 27H132" stroke="#ffd7ab" stroke-width="4" opacity=".78"/>
+          <path d="M41 46Q128 53 155 47Q216 34 241 41M266 58Q318 54 398 61M430 24Q486 31 511 26" stroke="#f8936c" stroke-width="3" stroke-opacity=".66"/>
+          <path d="M114 79Q141 82 178 77M445 65Q481 66 522 73M72 27L108 27M122 27H132" stroke="#ffd7ab" stroke-width="4" stroke-opacity=".78"/>
         </g>
       </g>`;
     }

@@ -6,9 +6,9 @@ import type { Recipe, Texture } from '../game/game';
 const outline = (d: string, fill: string, weight = 6) =>
   `<path d="${d}" fill="${fill}" stroke="${ink}" stroke-width="${weight}"/>`;
 const fill = (d: string, color: string, opacity = 1) =>
-  `<path d="${d}" fill="${color}" opacity="${opacity}"/>`;
+  `<path d="${d}" fill="${color}" fill-opacity="${opacity}"/>`;
 const line = (d: string, color: string, w: number, opacity = 1) =>
-  `<path d="${d}" stroke="${color}" stroke-width="${w}" opacity="${opacity}" fill="none"/>`;
+  `<path d="${d}" stroke="${color}" stroke-width="${w}" stroke-opacity="${opacity}" fill="none"/>`;
 
 export function stamp(xml: string, x: number, y: number, size: number, rotation = 0, sourceSize = 200) {
   return `<g transform="translate(${x} ${y}) rotate(${rotation}) scale(${size / sourceSize}) translate(${-sourceSize / 2} ${-sourceSize / 2})">${xml.slice(xml.indexOf('>') + 1, -6)}</g>`;

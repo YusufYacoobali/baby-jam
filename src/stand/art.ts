@@ -47,8 +47,8 @@ export const waiting = empty.replace(/<g class="normalLook">.+?<\/g>/,
 const catchLight = 'M16 76C19 21 381 21 384 76Q388 103 366 113Q339 229 195 224Q60 227 34 113Q12 101 16 76Z';
 export const halo = wrap(
   '<g fill="none" stroke="#ffe64a">' +
-  '<path d="' + catchLight + '" stroke-width="52" opacity=".21"/>' +
-  '<path d="' + catchLight + '" stroke-width="35" opacity=".57"/>' +
+  '<path d="' + catchLight + '" stroke-width="52" stroke-opacity=".21"/>' +
+  '<path d="' + catchLight + '" stroke-width="35" stroke-opacity=".57"/>' +
   '<path d="' + catchLight + '" stroke-width="22" stroke="#fffaca"/>' +
   '</g>', '-38 -32 476 300');
 
@@ -61,23 +61,23 @@ const gingham = Array.from({ length: 8 }, (_, i) => {
   return 'M' + x + ' 9h25L' + (near + 30) + ' 114h-30Z';
 }).join('');
 export const napkin = wrap(
-  '<path d="' + cloth + '" fill="#a84c33" opacity=".32" transform="translate(2 10)"/>' +
+  '<path d="' + cloth + '" fill="#a84c33" fill-opacity=".32" transform="translate(2 10)"/>' +
   '<path d="' + cloth + '" fill="#d77058" stroke="' + ink + '" stroke-width="5" transform="translate(0 4)"/>' +
   '<path d="' + cloth + '" fill="#fff4d9"/>' +
-  '<path d="' + gingham + '" fill="#ff9289" opacity=".56"/>' +
-  '<path d="M49 20H471L481 41H39ZM28 64H492L503 87H17Z" fill="#ff706d" opacity=".46"/>' +
+  '<path d="' + gingham + '" fill="#ff9289" fill-opacity=".56"/>' +
+  '<path d="M49 20H471L481 41H39ZM28 64H492L503 87H17Z" fill="#ff706d" fill-opacity=".46"/>' +
   '<path d="M65 19H455L491 103H29Z" stroke="#c36256" stroke-width="2.4" fill="none" stroke-dasharray="11 8"/>' +
   '<path d="' + cloth + '" fill="none" stroke="' + ink + '" stroke-width="5"/>',
   '0 0 520 136');
 
 export const contact = wrap(
-  '<ellipse cx="185" cy="25" rx="179" ry="21" fill="#9b3b42" opacity=".26"/>' +
-  '<ellipse cx="185" cy="26" rx="125" ry="16" fill="#9b3b42" opacity=".31"/>',
+  '<ellipse cx="185" cy="25" rx="179" ry="21" fill="#9b3b42" fill-opacity=".26"/>' +
+  '<ellipse cx="185" cy="26" rx="125" ry="16" fill="#9b3b42" fill-opacity=".31"/>',
   '0 0 370 50');
 
 export const fruitShadow = wrap(
-  '<ellipse cx="80" cy="11" rx="80" ry="10" fill="#8b3b2d" opacity=".22"/>' +
-  '<ellipse cx="80" cy="10" rx="54" ry="7" fill="#8b3b2d" opacity=".21"/>',
+  '<ellipse cx="80" cy="11" rx="80" ry="10" fill="#8b3b2d" fill-opacity=".22"/>' +
+  '<ellipse cx="80" cy="10" rx="54" ry="7" fill="#8b3b2d" fill-opacity=".21"/>',
   '0 0 160 22');
 
 export const sparks = wrap(

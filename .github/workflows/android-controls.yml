@@ -10,6 +10,12 @@ on:
       - src/stand/**
       - src/pour/**
       - src/game/pour.ts
+      - src/ui/Art.tsx
+      - src/ui/Room.tsx
+      - src/ui/jarArt.ts
+      - src/ui/Stand.tsx
+      - src/ui/Rack.tsx
+      - src/mash/StartPad.tsx
 
 permissions:
   contents: read
