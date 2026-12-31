@@ -18,7 +18,7 @@ permissions:
 jobs:
   drag:
     runs-on: macos-26
-    timeout-minutes: 35
+    timeout-minutes: 40
     env:
       EXPO_NO_TELEMETRY: "1"
     steps:
@@ -38,9 +38,11 @@ jobs:
           ruby tests/ios/add_drag_tests.rb
       - name: Drag each fruit in the release app
         run: |
-          xcodebuild -quiet test -workspace ios/BabyJam.xcworkspace -scheme FruitDrag \
+          set -o pipefail
+          xcodebuild test -workspace ios/BabyJam.xcworkspace -scheme FruitDrag \
             -configuration Release -destination 'platform=iOS Simulator,name=iPhone 17 Pro' ONLY_ACTIVE_ARCH=YES \
-            -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/Drag.xcresult"
+            -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/Drag.xcresult" 2>&1 | \
+            awk '/Testing started|Test Suite|Test Case|^ +t =|error:|Executed |\*\* TEST/ { print substr($0,1,400) }'
       - name: Export test screenshots
         if: always()
         run: |
@@ -52,6 +54,16 @@ jobs:
         if: always()
         with:
           name: iphone-fruit-drag
-          path: ${{ runner.temp }}/drag-screenshots
+          path: |
+            ${{ runner.temp }}/drag-screenshots/*.png
+            ${{ runner.temp }}/drag-screenshots/*.txt
+            ${{ runner.temp }}/drag-screenshots/manifest.json
+          if-no-files-found: ignore
+          retention-days: 3
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: iphone-drag-video
+          path: ${{ runner.temp }}/drag-screenshots/*.mp4
           if-no-files-found: ignore
           retention-days: 3

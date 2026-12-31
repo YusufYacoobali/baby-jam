@@ -1,5 +1,7 @@
 import { useEffect, useRef } from 'react';
-import { PointerType, usePanGesture, type PanGestureActiveEvent } from 'react-native-gesture-handler';
+import {
+  PointerType, usePanGesture, useSimultaneousGestures, useTapGesture, type PanGestureActiveEvent,
+} from 'react-native-gesture-handler';
 import { Easing, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { bumpedFruit, canCatch, carriedFruit, dragDistance, inBowl, type Layout, type Pickup } from './layout';
@@ -84,6 +86,7 @@ export function useFruitMotion({ layout, id, selected, onFruit, onEffect, motion
   const over = useSharedValue(false);
   const lastBump = useSharedValue({ id: -1, when: 0, direction: 0 });
   const grip = useSharedValue<Pickup | null>(null);
+  const tapOrigin = useSharedValue<Pickup | null>(null);
 
   function select() {
     if (drag.value.id !== -1) return;
@@ -104,6 +107,7 @@ export function useFruitMotion({ layout, id, selected, onFruit, onEffect, motion
     const point = carriedFruit(slot, grip.value, event);
     if (drag.value.id !== id) {
       if (point.distance < dragDistance) return;
+      tapOrigin.value = null;
       press.value = 0;
       flight.value = 1;
       dropDepth.value = -1;
@@ -146,10 +150,7 @@ export function useFruitMotion({ layout, id, selected, onFruit, onEffect, motion
     const held = drag.value.id === id;
     if (!held) {
       if (!point || drag.value.id !== -1) return;
-      if (point.distance < dragDistance) {
-        scheduleOnRN(select);
-        return;
-      }
+      if (point.distance < dragDistance) return;
       // A very fast swipe can arrive as down → up without a MOVE frame.
       if (picked || !canCatch(bowl, point)) return;
     }
@@ -181,8 +182,32 @@ export function useFruitMotion({ layout, id, selected, onFruit, onEffect, motion
     }
   }
 
-  // One detector owns both taps and drags. Its target stays on the shelf
-  // while the animated illustration follows the original finger.
+  // UIKit can fail a motionless pan before its touch-up callback. Give taps
+  // their own recognizer on the same stationary target. Only a tap selects
+  // in place, and only a drag can drop a fruit into the bowl.
+  const tap = useTapGesture({
+    maxDistance: dragDistance,
+    maxDuration: 5000,
+    onTouchesDown: event => {
+      'worklet';
+      tapOrigin.value = drag.value.id === -1 && event.numberOfTouches === 1
+        ? event.changedTouches[0] : null;
+    },
+    onTouchesUp: event => {
+      'worklet';
+      // A fast swipe can cross the entire screen with no MOVE event.
+      const down = tapOrigin.value;
+      const up = event.changedTouches[0];
+      if (!down || !up || Math.hypot(up.absoluteX - down.absoluteX, up.absoluteY - down.absoluteY) >= dragDistance) {
+        tapOrigin.value = null;
+      }
+    },
+    onActivate: event => {
+      'worklet';
+      if (event.pointerType !== PointerType.KEY && tapOrigin.value && drag.value.id === -1) scheduleOnRN(select);
+    },
+    onFinalize: () => { 'worklet'; tapOrigin.value = null; },
+  });
   const pan = usePanGesture({
     minDistance: 0,
     maxPointers: 1,
@@ -200,8 +225,7 @@ export function useFruitMotion({ layout, id, selected, onFruit, onEffect, motion
     },
     onActivate: move,
     onUpdate: move,
-    // A stationary tap may finish before a native pan activates. Read UP
-    // directly so it also supplies the true release point on fast drags.
+    // Read UP directly to keep the true release point on fast drags.
     onTouchesUp: event => {
       'worklet';
       release(event.changedTouches[0]);
@@ -214,9 +238,10 @@ export function useFruitMotion({ layout, id, selected, onFruit, onEffect, motion
       press.value = withSpring(0, snap);
     },
   });
+  const gesture = useSimultaneousGestures(pan, tap);
 
   return {
-    origin, slot, goal, picked, full, pan, select,
+    origin, slot, goal, picked, full, gesture, select,
     x, y, scale, tilt, press, flight, lift, shimmer, dropDepth, overLip,
   };
 }

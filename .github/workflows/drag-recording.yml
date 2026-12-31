@@ -18,7 +18,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: iphone-fruit-drag
+          name: iphone-drag-video
           github-token: ${{ github.token }}
           run-id: ${{ inputs.run }}
           path: original
@@ -32,8 +32,6 @@ jobs:
             ffmpeg -v error -i "$file" -vf fps=15,scale=400:-2 -an -c:v libx264 \
               -crf 24 -preset fast -pix_fmt yuv420p -movflags +faststart "review/$(basename "$file")"
           done
-          find original -type f \( -name '*.png' -o -name '*.txt' -o -name 'manifest.json' \) \
-            -exec cp {} review/ \;
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: iphone-drag-review

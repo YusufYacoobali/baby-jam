@@ -39,6 +39,11 @@ jobs:
           NODE_ENV: production
       - name: Allow this runner to use hardware acceleration
         run: sudo setfacl -m "u:$(whoami):rw" /dev/kvm
+      - name: Install screenshot checks
+        run: |
+          python3 -m venv "$RUNNER_TEMP/controls"
+          "$RUNNER_TEMP/controls/bin/pip" install Pillow
+          echo "$RUNNER_TEMP/controls/bin" >> "$GITHUB_PATH"
       - name: Drag, mash, lift and lay flat
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:

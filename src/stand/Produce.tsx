@@ -19,7 +19,7 @@ export function Produce(props: FruitProps) {
   const { id, hinted, guide, layout: { shelves }, motion } = props;
   const { reduced, clock, idle, wave, drag, kick, bumped, impact } = motion;
   const {
-    origin, slot, goal, picked, full, pan, select,
+    origin, slot, goal, picked, full, gesture, select,
     x, y, scale, tilt, press, flight, lift, shimmer, dropDepth, overLip,
   } = useFruitMotion(props);
   const { size } = slot;
@@ -142,7 +142,7 @@ export function Produce(props: FruitProps) {
       <Animated.View pointerEvents="none" style={[s.burst, origin, burst]}>
         <Sprite xml={sparks} width={size} height={size} />
       </Animated.View>
-      <GestureDetector gesture={pan} touchAction="none" userSelect="none" enableContextMenu={false}>
+      <GestureDetector gesture={gesture} touchAction="none" userSelect="none" enableContextMenu={false}>
         <View collapsable={false} accessible focusable accessibilityRole="button" accessibilityLabel={fruits[id].name}
           accessibilityState={{ selected: picked }} aria-pressed={picked}
           accessibilityHint={picked ? 'Return to the shelf' : full ? 'The bowl is full'

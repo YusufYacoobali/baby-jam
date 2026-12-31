@@ -122,6 +122,14 @@ def play(page, origin, snapshots, tilt=False):
     check_fruit(0, berry)
     assert page.get_by_label('Empty bowl', exact=True).count(), 'A canceled drag cannot add a fruit'
     print('PASS  Fruit follows the finger and springs home after a miss or cancellation')
+    press(berry)
+    see('Start mashing')
+    advance(480)
+    press(berry)
+    see('Empty bowl')
+    advance(480)
+    check_fruit(0, berry)
+    print('PASS  A stationary tap selects once, and tapping the empty slot returns the fruit')
     # A fast swipe can reach the rim in a single motion event.
     touch('Start', berry)
     advance(24)
