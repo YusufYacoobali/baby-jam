@@ -12,7 +12,11 @@ tests.add_file_references([project.main_group.new_file('../tests/ios/StandDragUI
 tests.build_configurations.each do |config|
   config.build_settings.merge!(
     'GENERATE_INFOPLIST_FILE' => 'YES',
+    'PRODUCT_NAME' => '$(TARGET_NAME)',
     'PRODUCT_BUNDLE_IDENTIFIER' => 'com.yacoobali.babyjam.FruitDragTests',
+    'SDKROOT' => 'iphoneos',
+    'TARGETED_DEVICE_FAMILY' => '1,2',
+    'LD_RUNPATH_SEARCH_PATHS' => '$(inherited) @executable_path/Frameworks @loader_path/Frameworks',
     'SWIFT_VERSION' => '5.0',
     'TEST_TARGET_NAME' => game.name
   )

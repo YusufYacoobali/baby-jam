@@ -39,7 +39,7 @@ jobs:
       - name: Drag each fruit in the release app
         run: |
           xcodebuild -quiet test -workspace ios/BabyJam.xcworkspace -scheme FruitDrag \
-            -configuration Release -destination 'platform=iOS Simulator,name=iPhone 17 Pro' \
+            -configuration Release -destination 'platform=iOS Simulator,name=iPhone 17 Pro' ONLY_ACTIVE_ARCH=YES \
             -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/Drag.xcresult"
       - name: Export test screenshots
         if: always()
